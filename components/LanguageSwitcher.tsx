@@ -7,6 +7,81 @@ import { Globe, ChevronDown, Check } from 'lucide-react';
 import { Locale, getMatchingLanguagePath } from '@/lib/i18n';
 import type { CmsLanguageRecord } from '@/lib/cms-types';
 
+const LANGUAGE_FLAG_MAP: Record<string, string> = {
+  en: '🇺🇸',
+  'en-us': '🇺🇸',
+  'en-gb': '🇬🇧',
+  'en-au': '🇦🇺',
+  'en-ca': '🇨🇦',
+  bn: '🇧🇩',
+  'bn-bd': '🇧🇩',
+  'bn-in': '🇮🇳',
+  hi: '🇮🇳',
+  ur: '🇵🇰',
+  ar: '🇸🇦',
+  'ar-sa': '🇸🇦',
+  'ar-ae': '🇦🇪',
+  'ar-eg': '🇪🇬',
+  es: '🇪🇸',
+  'es-mx': '🇲🇽',
+  fr: '🇫🇷',
+  de: '🇩🇪',
+  pt: '🇵🇹',
+  'pt-br': '🇧🇷',
+  it: '🇮🇹',
+  ru: '🇷🇺',
+  ja: '🇯🇵',
+  ko: '🇰🇷',
+  zh: '🇨🇳',
+  'zh-cn': '🇨🇳',
+  'zh-tw': '🇹🇼',
+  tr: '🇹🇷',
+  id: '🇮🇩',
+  ms: '🇲🇾',
+  vi: '🇻🇳',
+  th: '🇹🇭',
+  nl: '🇳🇱',
+  pl: '🇵🇱',
+  uk: '🇺🇦',
+  ne: '🇳🇵',
+  si: '🇱🇰',
+  ta: '🇮🇳',
+  te: '🇮🇳',
+  mr: '🇮🇳',
+  gu: '🇮🇳',
+  pa: '🇮🇳',
+  fa: '🇮🇷',
+  sw: '🇰🇪',
+  fil: '🇵🇭',
+  tl: '🇵🇭',
+  sv: '🇸🇪',
+  no: '🇳🇴',
+  da: '🇩🇰',
+  fi: '🇫🇮',
+  el: '🇬🇷',
+  he: '🇮🇱',
+  ro: '🇷🇴',
+  hu: '🇭🇺',
+  cs: '🇨🇿',
+};
+
+function getLanguageFlag(code: string, hreflang?: string): string {
+  const normalizedCode = (code || '').toLowerCase().trim();
+  const normalizedHreflang = (hreflang || '').toLowerCase().trim();
+
+  if (LANGUAGE_FLAG_MAP[normalizedCode]) {
+    return LANGUAGE_FLAG_MAP[normalizedCode];
+  }
+  if (normalizedHreflang && LANGUAGE_FLAG_MAP[normalizedHreflang]) {
+    return LANGUAGE_FLAG_MAP[normalizedHreflang];
+  }
+  const base = normalizedCode.split('-')[0];
+  if (LANGUAGE_FLAG_MAP[base]) {
+    return LANGUAGE_FLAG_MAP[base];
+  }
+  return '🌐';
+}
+
 interface LanguageSwitcherProps {
   languages: CmsLanguageRecord[];
   currentLocale: Locale;
@@ -29,6 +104,10 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
   const isBn = currentLocale === 'bn';
   const currentLangObj =
     languages.find((l) => l.code === currentLocale) || languages[0];
+  const currentFlag = getLanguageFlag(
+    currentLangObj?.code || currentLocale,
+    currentLangObj?.hreflang
+  );
 
   // Close on pathname change
   const [prevPathname, setPrevPathname] = useState(pathname);
@@ -37,7 +116,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
     setIsOpen(false);
   }
 
-  // Click outside to close popover
+  // Click outside or ESC to close popover
   useEffect(() => {
     if (!isOpen) return;
 
@@ -70,24 +149,24 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
 
   if (variant === 'sidebar') {
     return (
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         <button
           type="button"
           onClick={() => setIsOpen((v) => !v)}
           aria-expanded={isOpen}
           className="w-full py-2 px-3 rounded-lg transition-colors duration-150 flex items-center justify-between text-slate-800 hover:bg-slate-200/50 cursor-pointer"
         >
-          <span className="flex items-center gap-2.5 text-xs font-bold">
-            <Globe className="w-4 h-4 text-slate-700 shrink-0 stroke-[1.75]" />
-            <span>
-              {isBn ? 'ভাষা' : 'Language'}:{' '}
-              <span className="text-slate-900">
-                {currentLangObj?.nativeName || currentLocale.toUpperCase()}
+          <span className="flex items-center gap-2 text-xs font-bold">
+            <Globe className="w-4 h-4 text-slate-600 shrink-0 stroke-[1.75]" />
+            <span className="flex items-center gap-1.5">
+              <span>{currentLangObj?.nativeName || currentLocale.toUpperCase()}</span>
+              <span className="text-sm leading-none" aria-hidden="true">
+                {currentFlag}
               </span>
             </span>
           </span>
           <ChevronDown
-            className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200 ${
+            className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform duration-200 ${
               isOpen ? 'rotate-180' : ''
             }`}
           />
@@ -99,13 +178,14 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
               className="overflow-hidden pl-2"
             >
-              <div className="bg-white border border-slate-200/80 rounded-xl p-1 shadow-xs space-y-0.5">
+              <div className="bg-white border border-slate-200/70 rounded-lg p-1 space-y-0.5">
                 {languages.map((lang) => {
                   const href = getMatchingLanguagePath(pathname, lang.code);
                   const isCurrent = lang.code === currentLocale;
+                  const flag = getLanguageFlag(lang.code, lang.hreflang);
                   return (
                     <Link
                       key={lang.code}
@@ -117,28 +197,21 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
                         setIsOpen(false);
                         onSelectLanguage?.();
                       }}
-                      className={`flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors ${
+                      className={`flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs transition-colors ${
                         isCurrent
-                          ? 'bg-slate-100 font-bold text-slate-900'
+                          ? 'bg-slate-100 font-semibold text-slate-900'
                           : 'text-slate-700 hover:bg-slate-50 font-medium'
                       }`}
                     >
-                      <span className="flex items-center gap-2 min-w-0">
+                      <span className="flex items-center gap-1.5 min-w-0">
                         <span className="truncate">{lang.nativeName}</span>
-                        {lang.name !== lang.nativeName && (
-                          <span className="text-[11px] text-slate-400 font-normal truncate">
-                            ({lang.name})
-                          </span>
-                        )}
-                      </span>
-                      <span className="flex items-center gap-1.5 shrink-0">
-                        <span className="font-mono text-[10px] text-slate-400 uppercase">
-                          {lang.code}
+                        <span className="text-xs leading-none shrink-0" aria-hidden="true">
+                          {flag}
                         </span>
-                        {isCurrent && (
-                          <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                        )}
                       </span>
+                      {isCurrent && (
+                        <Check className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                      )}
                     </Link>
                   );
                 })}
@@ -151,7 +224,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
   }
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative mr-1 sm:mr-1.5">
       <button
         ref={triggerRef}
         type="button"
@@ -159,16 +232,20 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label={isBn ? 'ভাষা পরিবর্তন করুন' : 'Switch language'}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-300/80 ${
+        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus:outline-none ${
           isOpen
-            ? 'border-slate-300 bg-slate-100/90 text-slate-900 shadow-2xs'
-            : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900'
+            ? 'border-slate-200 bg-slate-100/90 text-slate-900'
+            : 'border-slate-200/60 bg-slate-50/70 hover:bg-slate-100/80 text-slate-600 hover:text-slate-900'
         }`}
       >
-        <Globe className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-        <span>{currentLangObj?.nativeName || currentLocale.toUpperCase()}</span>
+        <span className="text-xs leading-none shrink-0" aria-hidden="true">
+          {currentFlag}
+        </span>
+        <span className="leading-none">
+          {currentLangObj?.nativeName || currentLocale.toUpperCase()}
+        </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+          className={`w-3 h-3 text-slate-400 shrink-0 transition-transform duration-200 ${
             isOpen ? 'rotate-180 text-slate-600' : ''
           }`}
         />
@@ -179,25 +256,17 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
           <motion.div
             role="menu"
             aria-label={isBn ? 'ভাষার তালিকা' : 'Language list'}
-            initial={{ opacity: 0, y: -6, scale: 0.96 }}
+            initial={{ opacity: 0, y: -4, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.96 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            className="absolute right-0 top-full mt-2 w-52 origin-top-right bg-white border border-slate-200/90 rounded-xl shadow-xl shadow-slate-900/8 py-1.5 z-50 ring-1 ring-black/5"
+            exit={{ opacity: 0, y: -4, scale: 0.96 }}
+            transition={{ duration: 0.14, ease: 'easeOut' }}
+            className="absolute right-0 top-full mt-1.5 w-36 origin-top-right bg-white border border-slate-200/80 rounded-lg shadow-md shadow-slate-900/5 p-1 z-50"
           >
-            <div className="px-3 py-1.5 border-b border-slate-100 mb-1 flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                {isBn ? 'ভাষা নির্বাচন করুন' : 'Select Language'}
-              </span>
-              <span className="text-[10px] font-mono text-slate-400">
-                {languages.length}
-              </span>
-            </div>
-
-            <div className="max-h-72 overflow-y-auto px-1 space-y-0.5">
+            <div className="max-h-60 overflow-y-auto space-y-0.5">
               {languages.map((lang) => {
                 const href = getMatchingLanguagePath(pathname, lang.code);
                 const isCurrent = lang.code === currentLocale;
+                const flag = getLanguageFlag(lang.code, lang.hreflang);
 
                 return (
                   <Link
@@ -211,33 +280,24 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
                       setIsOpen(false);
                       onSelectLanguage?.();
                     }}
-                    className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition-colors ${
+                    className={`flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-md text-xs transition-colors ${
                       isCurrent
                         ? 'bg-slate-100/90 font-semibold text-slate-900'
-                        : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                        : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900 font-medium'
                     }`}
                   >
-                    <div className="flex flex-col min-w-0">
+                    <span className="flex items-center gap-1.5 min-w-0">
                       <span className="truncate leading-tight">
                         {lang.nativeName}
                       </span>
-                      {lang.name !== lang.nativeName && (
-                        <span className="text-[10px] text-slate-400 font-normal truncate mt-0.5">
-                          {lang.name}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="font-mono text-[10px] text-slate-400 uppercase px-1.5 py-0.5 rounded bg-slate-100/80">
-                        {lang.code}
+                      <span className="text-xs leading-none shrink-0" aria-hidden="true">
+                        {flag}
                       </span>
-                      {isCurrent ? (
-                        <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                      ) : (
-                        <span className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      )}
-                    </div>
+                    </span>
+
+                    {isCurrent && (
+                      <Check className="w-3 h-3 text-slate-600 shrink-0" />
+                    )}
                   </Link>
                 );
               })}

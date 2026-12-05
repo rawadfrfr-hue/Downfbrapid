@@ -267,12 +267,12 @@ export const Header: React.FC<HeaderProps> = ({
         data-platform={activePlatform}
         className={`w-full border-b border-slate-200/80 backdrop-blur-md bg-white/90 sticky top-0 z-40 transition-colors duration-250 ${activeThemeClass}`}
       >
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-4">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Brand Logo & Name */}
-          <Link href={homeHref} className="flex items-center gap-3 group focus:outline-none shrink-0">
-            <BrandLogoSvg className="w-9 h-9 group-hover:scale-105" />
+          <Link href={homeHref} className="flex items-center gap-2 sm:gap-3 group focus:outline-none shrink-0">
+            <BrandLogoSvg className="w-8 h-8 sm:w-9 sm:h-9 group-hover:scale-105" />
             <div className="flex flex-col">
-              <span className="font-bold text-xl tracking-tight text-slate-900 leading-none group-hover:text-slate-800 whitespace-nowrap">
+              <span className="font-bold text-lg sm:text-xl tracking-tight text-slate-900 leading-none group-hover:text-slate-800 whitespace-nowrap">
                 {resolvedSiteName}
               </span>
               <span className="text-[10px] font-medium text-slate-500 leading-none mt-1 whitespace-nowrap">
@@ -307,7 +307,7 @@ export const Header: React.FC<HeaderProps> = ({
           </nav>
 
           {/* Right Controls: Language Switcher Popover Dropdown + Hamburger Menu */}
-          <div className="flex items-center gap-2 ml-auto shrink-0 relative">
+          <div className="flex items-center gap-1 sm:gap-1.5 ml-auto shrink-0 relative">
             <LanguageSwitcher
               languages={languagesList}
               currentLocale={resolvedLocale}
@@ -319,7 +319,7 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => setIsMenuOpen(true)}
               aria-label={isBn ? 'নেভিগেশন মেনু খুলুন' : 'Open Navigation Sidebar Menu'}
               aria-expanded={isMenuOpen}
-              className="p-2 rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 active:bg-slate-200/60 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-slate-300 group"
+              className="p-1.5 sm:p-2 rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 active:bg-slate-200/60 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-slate-300 group shrink-0"
             >
               <Menu className="w-6 h-6 text-slate-800 transition-transform duration-200 group-hover:scale-110" />
             </button>
