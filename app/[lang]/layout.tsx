@@ -6,6 +6,7 @@ import { getMetadataBase } from '@/lib/seo-data';
 import { getActiveLanguagesCached, getGlobalSettingsCached } from '@/lib/cms-store';
 import { MaintenanceView } from '@/components/MaintenanceView';
 import { CustomScriptInjector } from '@/components/CustomScriptInjector';
+import { ActiveLanguagesProvider } from '@/components/ActiveLanguagesProvider';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -74,7 +75,12 @@ export default async function DynamicLangLayout({
             message={globalSettings.maintenanceMessage}
           />
         ) : (
-          children
+          <ActiveLanguagesProvider
+            activeLanguages={activeLanguages}
+            siteName={globalSettings.siteName}
+          >
+            {children}
+          </ActiveLanguagesProvider>
         )}
       </body>
     </html>

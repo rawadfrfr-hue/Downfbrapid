@@ -16,17 +16,17 @@ import {
   Music,
   FileText,
   Home,
-  Globe,
 } from 'lucide-react';
 import { PLATFORMS, PagePlatform, PlatformType, getPlatformConfig } from '@/lib/platforms';
 import {
   Locale,
   getLocaleFromPathname,
   getLocalizedPath,
-  getMatchingLanguagePath,
   stripLocalePrefix,
 } from '@/lib/i18n';
 import type { CmsLanguageRecord } from '@/lib/cms-types';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { useSiteLanguages } from '@/components/ActiveLanguagesProvider';
 
 const TikTokIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg className={className} viewBox="0 0 24 24" fill="currentColor">
@@ -59,45 +59,49 @@ export const Header: React.FC<HeaderProps> = ({
   platform,
   locale,
   activeLanguages,
-  siteName = 'Save Vibe',
+  siteName,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isLangMenuOpen, setIsLangMenuOpen] = useState(false);
   const pathname = usePathname();
+  const siteLangContext = useSiteLanguages();
 
   const resolvedLocale: Locale = locale || getLocaleFromPathname(pathname);
+  const resolvedSiteName = siteName || siteLangContext?.siteName || 'Save Vibe';
   const isBn = resolvedLocale === 'bn';
   const basePath = stripLocalePrefix(pathname).basePath;
 
+  const contextLanguages = siteLangContext?.activeLanguages;
   const languagesList: CmsLanguageRecord[] =
     activeLanguages && activeLanguages.length > 0
       ? activeLanguages
-      : [
-          {
-            id: 'en',
-            code: 'en',
-            name: 'English',
-            nativeName: 'English',
-            hreflang: 'en',
-            direction: 'ltr',
-            isDefault: true,
-            isActive: true,
-            sortOrder: 0,
-            updatedAt: '',
-          },
-          {
-            id: 'bn',
-            code: 'bn',
-            name: 'Bengali',
-            nativeName: 'বাংলা',
-            hreflang: 'bn',
-            direction: 'ltr',
-            isDefault: false,
-            isActive: true,
-            sortOrder: 1,
-            updatedAt: '',
-          },
-        ];
+      : contextLanguages && contextLanguages.length > 0
+        ? contextLanguages
+        : [
+            {
+              id: 'en',
+              code: 'en',
+              name: 'English',
+              nativeName: 'English',
+              hreflang: 'en',
+              direction: 'ltr',
+              isDefault: true,
+              isActive: true,
+              sortOrder: 0,
+              updatedAt: '',
+            },
+            {
+              id: 'bn',
+              code: 'bn',
+              name: 'Bengali',
+              nativeName: 'বাংলা',
+              hreflang: 'bn',
+              direction: 'ltr',
+              isDefault: false,
+              isActive: true,
+              sortOrder: 1,
+              updatedAt: '',
+            },
+          ];
 
   const activePlatform: PagePlatform = (() => {
     if (platform) return platform;
@@ -110,11 +114,6 @@ export const Header: React.FC<HeaderProps> = ({
 
   const activeThemeClass = getPlatformConfig(activePlatform).themeClass;
   const homeHref = getLocalizedPath('/', resolvedLocale);
-  const alternateHref = getMatchingLanguagePath(pathname, isBn ? 'en' : 'bn');
-  const alternateLabel = isBn ? 'English' : 'বাংলা';
-  const alternateLangCode = isBn ? 'en' : 'bn';
-  const currentLangObj =
-    languagesList.find((l) => l.code === resolvedLocale) || languagesList[0];
 
   // Sync browser tab SVG favicon cleanly on client-side navigation for platform pages
   useEffect(() => {
@@ -148,7 +147,6 @@ export const Header: React.FC<HeaderProps> = ({
   if (pathname !== prevPathname) {
     setPrevPathname(pathname);
     setIsMenuOpen(false);
-    setIsLangMenuOpen(false);
   }
 
   // Handle ESC key to close sidebar
@@ -157,13 +155,10 @@ export const Header: React.FC<HeaderProps> = ({
       if (e.key === 'Escape' && isMenuOpen) {
         setIsMenuOpen(false);
       }
-      if (e.key === 'Escape' && isLangMenuOpen) {
-        setIsLangMenuOpen(false);
-      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isMenuOpen, isLangMenuOpen]);
+  }, [isMenuOpen]);
 
   // Lock body scroll when sidebar is open
   useEffect(() => {
@@ -278,7 +273,7 @@ export const Header: React.FC<HeaderProps> = ({
             <BrandLogoSvg className="w-9 h-9 group-hover:scale-105" />
             <div className="flex flex-col">
               <span className="font-bold text-xl tracking-tight text-slate-900 leading-none group-hover:text-slate-800 whitespace-nowrap">
-                {siteName}
+                {resolvedSiteName}
               </span>
               <span className="text-[10px] font-medium text-slate-500 leading-none mt-1 whitespace-nowrap">
                 {isBn ? 'সোশ্যাল ভিডিও ডাউনলোডার' : 'Social Video Downloader'}
@@ -311,60 +306,13 @@ export const Header: React.FC<HeaderProps> = ({
             })}
           </nav>
 
-          {/* Right Controls: Crawlable Language Switcher + Hamburger Menu */}
+          {/* Right Controls: Language Switcher Popover Dropdown + Hamburger Menu */}
           <div className="flex items-center gap-2 ml-auto shrink-0 relative">
-            {languagesList.length <= 2 ? (
-              <Link
-                href={alternateHref}
-                hrefLang={alternateLangCode}
-                lang={alternateLangCode}
-                aria-label={isBn ? 'Switch to English' : 'বাংলা সংস্করণে যান'}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
-              >
-                <Globe className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                <span>{alternateLabel}</span>
-              </Link>
-            ) : (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setIsLangMenuOpen((v) => !v)}
-                  aria-expanded={isLangMenuOpen}
-                  aria-label="Select Language"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Globe className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span>{currentLangObj?.nativeName || resolvedLocale.toUpperCase()}</span>
-                </button>
-                {isLangMenuOpen && (
-                  <div className="absolute right-0 mt-1.5 w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-50">
-                    {languagesList.map((lang) => {
-                      const href = getMatchingLanguagePath(pathname, lang.code);
-                      const isCurrent = lang.code === resolvedLocale;
-                      return (
-                        <Link
-                          key={lang.code}
-                          href={href}
-                          hrefLang={lang.hreflang}
-                          lang={lang.code}
-                          onClick={() => setIsLangMenuOpen(false)}
-                          className={`flex items-center justify-between px-3 py-2 text-xs transition-colors ${
-                            isCurrent
-                              ? 'bg-slate-100 font-bold text-slate-900'
-                              : 'text-slate-700 hover:bg-slate-50'
-                          }`}
-                        >
-                          <span>{lang.nativeName}</span>
-                          <span className="font-mono text-[10px] text-slate-400 uppercase">
-                            {lang.code}
-                          </span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
+            <LanguageSwitcher
+              languages={languagesList}
+              currentLocale={resolvedLocale}
+              pathname={pathname}
+            />
 
             <button
               type="button"
@@ -458,21 +406,13 @@ export const Header: React.FC<HeaderProps> = ({
                 })}
 
                 <div className="pt-3 mt-3 border-t border-slate-200/60">
-                  <Link
-                    href={alternateHref}
-                    hrefLang={alternateLangCode}
-                    lang={alternateLangCode}
-                    onClick={() => setIsMenuOpen(false)}
-                    className="w-full py-2 px-3 rounded-lg transition-colors duration-150 flex items-center justify-between text-slate-800 hover:bg-slate-200/40"
-                  >
-                    <span className="flex items-center gap-2.5 text-xs font-bold">
-                      <Globe className="w-4 h-4 text-slate-700 shrink-0 stroke-[1.75]" />
-                      <span>{isBn ? 'ভাষা: English' : 'Language: বাংলা'}</span>
-                    </span>
-                    <span className="text-[11px] font-semibold text-slate-500">
-                      {alternateLabel}
-                    </span>
-                  </Link>
+                  <LanguageSwitcher
+                    languages={languagesList}
+                    currentLocale={resolvedLocale}
+                    pathname={pathname}
+                    variant="sidebar"
+                    onSelectLanguage={() => setIsMenuOpen(false)}
+                  />
                 </div>
               </div>
 

@@ -2,9 +2,10 @@ import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import '../globals.css';
 import { SITE_URL, OG_IMAGE_URL, getMetadataBase } from '@/lib/seo-data';
-import { getGlobalSettingsCached } from '@/lib/cms-store';
+import { getActiveLanguagesCached, getGlobalSettingsCached } from '@/lib/cms-store';
 import { MaintenanceView } from '@/components/MaintenanceView';
 import { CustomScriptInjector } from '@/components/CustomScriptInjector';
+import { ActiveLanguagesProvider } from '@/components/ActiveLanguagesProvider';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -71,7 +72,10 @@ export const metadata: Metadata = {
 };
 
 export default async function EnRootLayout({ children }: { children: React.ReactNode }) {
-  const globalSettings = await getGlobalSettingsCached();
+  const [globalSettings, activeLanguages] = await Promise.all([
+    getGlobalSettingsCached(),
+    getActiveLanguagesCached(),
+  ]);
 
   return (
     <html lang="en" dir="ltr" className={`${inter.variable} ${jetbrainsMono.variable}`}>
@@ -89,7 +93,12 @@ export default async function EnRootLayout({ children }: { children: React.React
             message={globalSettings.maintenanceMessage}
           />
         ) : (
-          children
+          <ActiveLanguagesProvider
+            activeLanguages={activeLanguages}
+            siteName={globalSettings.siteName}
+          >
+            {children}
+          </ActiveLanguagesProvider>
         )}
       </body>
     </html>
