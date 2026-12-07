@@ -16,6 +16,7 @@ import {
   Music,
   FileText,
   Home,
+  Flame,
 } from 'lucide-react';
 import { PLATFORMS, PagePlatform, PlatformType, getPlatformConfig } from '@/lib/platforms';
 import {
@@ -108,6 +109,7 @@ export const Header: React.FC<HeaderProps> = ({
     if (basePath.startsWith('/youtube')) return 'youtube';
     if (basePath.startsWith('/instagram')) return 'instagram';
     if (basePath.startsWith('/tiktok')) return 'tiktok';
+    if (basePath.startsWith('/reddit')) return 'reddit';
     if (basePath.startsWith('/facebook')) return 'facebook';
     return 'home';
   })();
@@ -211,6 +213,15 @@ export const Header: React.FC<HeaderProps> = ({
       activeBg: 'bg-slate-100/90 text-slate-900',
     },
     {
+      id: 'reddit' as PlatformType,
+      label: isBn ? 'রেডিট' : 'Reddit',
+      path: getLocalizedPath(PLATFORMS.reddit.path, resolvedLocale),
+      icon: Flame,
+      colorClass: 'text-[#FF4500]',
+      activeBorder: 'border-[#FF4500]',
+      activeBg: 'bg-orange-50/80 text-[#FF4500]',
+    },
+    {
       id: 'youtube-transcript',
       label: isBn ? 'ট্রান্সক্রিপ্ট' : 'YT Transcript',
       path: getLocalizedPath('/youtube-transcript', resolvedLocale),
@@ -252,6 +263,12 @@ export const Header: React.FC<HeaderProps> = ({
       label: isBn ? 'টিকটক ডাউনলোডার' : 'TikTok Downloader',
       path: getLocalizedPath(PLATFORMS.tiktok.path, resolvedLocale),
       icon: Music,
+    },
+    {
+      id: 'reddit' as PlatformType,
+      label: isBn ? 'রেডিট ডাউনলোডার' : 'Reddit Downloader',
+      path: getLocalizedPath(PLATFORMS.reddit.path, resolvedLocale),
+      icon: Flame,
     },
     {
       id: 'youtube-transcript',

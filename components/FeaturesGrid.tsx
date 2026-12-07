@@ -12,6 +12,7 @@ import {
   FileText,
   CheckCircle2,
   Wrench,
+  Flame,
 } from 'lucide-react';
 import { PagePlatform, PlatformType } from '@/lib/platforms';
 import { getLocalizedPlatformConfig } from '@/lib/platforms-bn';
@@ -87,6 +88,17 @@ const ALL_TOOL_SUGGESTIONS: ToolSuggestionOption[] = [
     badgeBg: 'bg-slate-200/80',
     btnStyle:
       'bg-white text-slate-800 border-slate-200 hover:bg-slate-900 hover:text-white hover:border-slate-900 shadow-2xs hover:shadow-md',
+  },
+  {
+    id: 'reddit',
+    title: 'Reddit Video Downloader',
+    bnTitle: 'রেডিট ভিডিও ডাউনলোডার',
+    path: '/reddit',
+    icon: Flame,
+    iconColor: 'text-[#FF4500]',
+    badgeBg: 'bg-orange-500/10',
+    btnStyle:
+      'bg-white text-slate-800 border-slate-200 hover:bg-[#FF4500] hover:text-white hover:border-[#FF4500] shadow-2xs hover:shadow-md',
   },
   {
     id: 'youtube-transcript',
@@ -178,7 +190,11 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
 
           <div
             className={`grid grid-cols-1 sm:grid-cols-2 ${
-              relatedSuggestions.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
+              relatedSuggestions.length >= 6
+                ? 'lg:grid-cols-3'
+                : relatedSuggestions.length >= 5
+                ? 'lg:grid-cols-5'
+                : 'lg:grid-cols-4'
             } gap-3`}
           >
             {relatedSuggestions.map((item) => {

@@ -78,7 +78,7 @@ export const SEO_DATA: Record<PagePlatform, PlatformSeoConfig> = {
   home: {
     title: 'Save Vibe - Free Social Media Video Downloader Online',
     description:
-      'Download Facebook, YouTube, Instagram, and TikTok videos free in HD MP4 or MP3 with Save Vibe. Fast, secure, ad-free, and no login required.',
+      'Download Facebook, YouTube, Instagram, TikTok, and Reddit videos free in HD MP4 or MP3 with Save Vibe. Fast, secure, ad-free, and no login required.',
     canonicalUrl: `${SITE_URL}/`,
     keywords: [
       'Save Vibe',
@@ -88,22 +88,23 @@ export const SEO_DATA: Record<PagePlatform, PlatformSeoConfig> = {
       'YouTube video downloader',
       'Instagram Reels downloader',
       'TikTok downloader no watermark',
+      'Reddit video downloader with audio',
     ],
     ogTitle: 'Save Vibe - Free Social Media Video Downloader Online',
     ogDescription:
-      'Download public Facebook, YouTube, Instagram, and TikTok videos in Full HD MP4 or MP3 with Save Vibe. Zero ads, fast processing, and works on any device.',
+      'Download public Facebook, YouTube, Instagram, TikTok, and Reddit videos in Full HD MP4 or MP3 with Save Vibe. Zero ads, fast processing, and works on any device.',
     featuresSubtitle:
       'One unified platform built to detect links automatically and deliver fast, clean media downloads',
     features: [
       {
         title: 'Smart Auto-Detection',
         description:
-          'Paste any public link from Facebook, YouTube, Instagram, or TikTok and Save Vibe automatically recognizes the source and prepares downloadable streams.',
+          'Paste any public link from Facebook, YouTube, Instagram, TikTok, or Reddit and Save Vibe automatically recognizes the source and prepares downloadable streams.',
       },
       {
         title: 'Full HD MP4 & MP3',
         description:
-          'Choose from crisp 1080p Full HD, 720p HD, standard MP4, watermark-free TikTok downloads, or extracted MP3 audio tracks in a single click.',
+          'Choose from crisp 1080p Full HD, 720p HD, standard MP4, watermark-free TikTok downloads, Reddit videos with merged audio, or extracted MP3 audio tracks in a single click.',
       },
       {
         title: 'Private & Ad-Free Utility',
@@ -114,13 +115,14 @@ export const SEO_DATA: Record<PagePlatform, PlatformSeoConfig> = {
     guideBadge: 'All-in-One Media Saver',
     guideTitle: 'Why Creators and Everyday Users Choose Save Vibe',
     guideParagraphs: [
-      'Save Vibe brings four dedicated social video downloaders and a live YouTube transcript extractor together inside one fast, clutter-free web application. Instead of jumping between sketchy pop-up sites for each network, you can paste any public video URL right here or switch to a specialized platform tool from the top menu.',
-      'Our server-side extraction pipeline parses public video metadata and streams directly from content delivery networks, preserving original resolution, frame rate, and clear stereo audio. For high-definition YouTube videos that separate video and audio tracks, Save Vibe safely merges them right inside your browser so your final MP4 plays smoothly on iPhone, Android, Windows, and macOS.',
-      'Everything works 100% online without browser extensions, desktop software, or account logins. Whether you are archiving educational clips, saving viral Reels for offline viewing, backing up your own content, or extracting clean MP3 audio, Save Vibe keeps your downloads fast, reliable, and strictly private.',
+      'Save Vibe brings dedicated social video downloaders for Facebook, YouTube, Instagram, TikTok, and Reddit together with a live YouTube transcript extractor inside one fast, clutter-free web application. Instead of jumping between sketchy pop-up sites for each network, you can paste any public video URL right here or switch to a specialized platform tool from the top menu.',
+      'Our server-side extraction pipeline parses public video metadata and streams directly from content delivery networks, preserving original resolution, frame rate, and clear stereo audio. For high-definition YouTube and Reddit videos that separate video and audio tracks, Save Vibe safely merges them so your final MP4 plays with full sound on iPhone, Android, Windows, and macOS.',
+      'Everything works 100% online without browser extensions, desktop software, or account logins. Whether you are archiving educational clips, saving viral Reels or Reddit posts for offline viewing, backing up your own content, or extracting clean MP3 audio, Save Vibe keeps your downloads fast, reliable, and strictly private.',
     ],
     supportedFormats: [
       'MP4 Video (4K, 1080p Full HD, 720p HD, 480p SD)',
       'TikTok Watermark-Free HD & Standard MP4',
+      'Reddit v.redd.it Video + Audio Merged MP4',
       'MP3 & M4A Audio Extraction',
       'YouTube Shorts, Instagram Reels & Facebook Watch Clips',
       'YouTube Time-Synced Captions (TXT, SRT, VTT, PDF, CSV)',
@@ -129,7 +131,7 @@ export const SEO_DATA: Record<PagePlatform, PlatformSeoConfig> = {
       {
         title: 'Copy Any Public Video Link',
         description:
-          'Open Facebook, YouTube, Instagram, or TikTok and copy the share link of the public video, Reel, or Short you want to save.',
+          'Open Facebook, YouTube, Instagram, TikTok, or Reddit and copy the share link of the public video, Reel, Post, or Short you want to save.',
       },
       {
         title: 'Paste URL Into Save Vibe',
@@ -146,7 +148,7 @@ export const SEO_DATA: Record<PagePlatform, PlatformSeoConfig> = {
       {
         question: 'Which platforms does Save Vibe support?',
         answer:
-          'Save Vibe supports public videos from Facebook (Reels, Watch, and feed posts), YouTube (standard videos, Shorts, and transcripts), Instagram (Reels, IGTV, and video posts), and TikTok (watermark-free HD and Standard MP4).',
+          'Save Vibe supports public videos from Facebook (Reels, Watch, and feed posts), YouTube (standard videos, Shorts, and transcripts), Instagram (Reels, IGTV, and video posts), TikTok (watermark-free HD and Standard MP4), and Reddit (v.redd.it videos with audio, redd.it, and GIFs).',
       },
       {
         question: 'Is Save Vibe completely free and safe to use?',
@@ -521,6 +523,95 @@ export const SEO_DATA: Record<PagePlatform, PlatformSeoConfig> = {
       },
     ],
   },
+  reddit: {
+    title: 'Reddit Video Downloader With Audio HD - Save Vibe',
+    description:
+      'Download Reddit videos with audio in 1080p HD MP4 or extract audio with Save Vibe. Works with reddit.com, v.redd.it, redd.it, and Reddit share links.',
+    canonicalUrl: `${SITE_URL}/reddit`,
+    keywords: [
+      'Reddit video downloader',
+      'Download Reddit video with sound',
+      'Reddit video downloader with audio',
+      'v.redd.it downloader HD',
+      'Save Reddit videos MP4',
+      'Reddit GIF downloader',
+    ],
+    ogTitle: 'Reddit Video Downloader With Audio HD - Save Vibe',
+    ogDescription:
+      'Save Reddit videos and v.redd.it clips with full audio merged in 1080p/720p HD MP4. Free, fast, and works on mobile and desktop.',
+    featuresSubtitle:
+      'Engineered to automatically merge Reddit DASH video and audio streams into ready-to-play HD MP4 files',
+    features: [
+      {
+        title: 'Automatic Audio Merging',
+        description:
+          'Reddit stores video and sound in separate v.redd.it streams. Save Vibe merges both tracks seamlessly so your downloaded MP4 always has crystal-clear sound.',
+      },
+      {
+        title: 'Up to 1080p Full HD MP4',
+        description:
+          'Choose from all available Reddit resolutions including 1080p, 720p, 480p, or 360p MP4, plus direct audio-only downloads.',
+      },
+      {
+        title: 'All Reddit Link Formats',
+        description:
+          'Supports standard reddit.com/r/... post URLs, mobile share links (/s/...), old.reddit.com, redd.it short links, and direct v.redd.it URLs.',
+      },
+    ],
+    guideBadge: 'Reddit Video + Audio Guide',
+    guideTitle: 'How to Download Reddit Videos With Sound on iPhone, Android & PC',
+    guideParagraphs: [
+      'If you have ever tried saving a video directly from Reddit, you know that Reddit separates the video picture from the audio track using DASH streaming on v.redd.it. Saving the raw video URL alone leaves you with a silent clip.',
+      'Save Vibe Reddit Video Downloader solves this automatically. Paste any public Reddit post link or mobile /s/ share URL above, and our extractor locates the highest-resolution video stream along with its matching audio track, merging them into a universal fast-start MP4 file.',
+      'Everything works directly inside your mobile or desktop browser with zero app installations, zero Reddit account login, and full compatibility with iPhone Safari, Android Chrome, Windows, and macOS.',
+    ],
+    supportedFormats: [
+      'reddit.com/r/.../comments/... full post links',
+      'Mobile Reddit share links (reddit.com/r/.../s/...)',
+      'Short redd.it/... and direct v.redd.it/... URLs',
+      '1080p Full HD, 720p HD, 480p & 360p MP4 with Audio',
+      'Direct M4A / MP3 Audio Extraction & Reddit GIFs',
+    ],
+    howToSteps: [
+      {
+        title: 'Copy the Reddit Post Link',
+        description:
+          'Open the Reddit app or website, tap Share on the video post you want to save, and select Copy Link.',
+      },
+      {
+        title: 'Paste Link Into Save Vibe',
+        description:
+          'Paste your Reddit URL into the box above and press Download so Save Vibe can fetch and pair the video and audio streams.',
+      },
+      {
+        title: 'Download HD MP4 With Sound',
+        description:
+          'Pick your desired resolution (1080p, 720p, or SD MP4) or audio option and save the merged file straight to your device.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Why do downloaded Reddit videos usually have no sound?',
+        answer:
+          'Reddit hosts video and audio in separate v.redd.it streams. Save Vibe automatically combines both streams into a single MP4 file so your downloaded video always includes audio.',
+      },
+      {
+        question: 'Does Save Vibe support Reddit mobile share links (/s/)?',
+        answer:
+          'Yes! You can paste mobile share URLs (/r/subreddit/s/...), standard reddit.com post links, old.reddit.com URLs, redd.it short links, or v.redd.it links.',
+      },
+      {
+        question: 'Can I download Reddit videos on iPhone and Android?',
+        answer:
+          'Yes. Save Vibe works directly in Safari on iPhone/iPad and Chrome on Android without needing any third-party app or bot.',
+      },
+      {
+        question: 'Can I download videos from private or quarantined subreddits?',
+        answer:
+          'No. Save Vibe only downloads publicly accessible Reddit posts and respects subreddit privacy settings.',
+      },
+    ],
+  },
 };
 
 export interface TranscriptSeoConfig {
@@ -812,6 +903,7 @@ const BN_PLATFORM_SCHEMA_NAMES: Record<PagePlatform, string> = {
   youtube: 'ইউটিউব',
   instagram: 'ইনস্টাগ্রাম',
   tiktok: 'টিকটক',
+  reddit: 'রেডিট',
 };
 
 export function generateJsonLdSchema(platform: PagePlatform, locale: Locale = 'en') {

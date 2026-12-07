@@ -29,6 +29,14 @@ function detectPlatform(url: string, fallbackPlatform: string): string {
   if (lower.includes('facebook.com') || lower.includes('fb.watch') || lower.includes('fb.gg') || lower.includes('fb.com')) {
     return 'facebook';
   }
+  if (
+    lower.includes('reddit.com') ||
+    lower.includes('redd.it') ||
+    lower.includes('v.redd.it') ||
+    lower.includes('rxddit.com')
+  ) {
+    return 'reddit';
+  }
   return fallbackPlatform;
 }
 
@@ -344,6 +352,341 @@ function normalizeTikTokBackendData(
   };
 }
 
+interface RedditVideoMeta {
+  fallback_url?: string;
+  height?: number;
+  width?: number;
+  duration?: number;
+  is_gif?: boolean;
+  has_audio?: boolean;
+}
+
+interface RedditPostData {
+  id?: string;
+  title?: string;
+  author?: string;
+  subreddit_name_prefixed?: string;
+  score?: number;
+  thumbnail?: string;
+  is_video?: boolean;
+  url?: string;
+  secure_media?: { reddit_video?: RedditVideoMeta };
+  media?: { reddit_video?: RedditVideoMeta };
+  preview?: {
+    images?: Array<{ source?: { url?: string } }>;
+    reddit_video_preview?: RedditVideoMeta;
+  };
+  crosspost_parent_list?: RedditPostData[];
+}
+
+async function probeRemoteStreamOk(targetUrl: string, signal: AbortSignal): Promise<{ ok: boolean; bytes: number | null }> {
+  try {
+    const res = await fetch(targetUrl, {
+      method: 'HEAD',
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        Referer: 'https://www.reddit.com/',
+      },
+      redirect: 'follow',
+      signal,
+      cache: 'no-store',
+    });
+    if (!res.ok) return { ok: false, bytes: null };
+    const len = Number(res.headers.get('content-length') || 0);
+    return { ok: true, bytes: Number.isFinite(len) && len > 0 ? len : null };
+  } catch {
+    return { ok: false, bytes: null };
+  }
+}
+
+async function extractRedditVideoFallback(cleanUrl: string, timeoutMs: number = 18000) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const browserHeaders = {
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+    Accept: 'application/json,text/html;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'en-US,en;q=0.9',
+  };
+
+  try {
+    let resolvedUrl = cleanUrl.replace('rxddit.com', 'reddit.com');
+    const parsedInitial = new URL(resolvedUrl);
+
+    if (
+      parsedInitial.hostname.includes('redd.it') &&
+      !parsedInitial.hostname.startsWith('v.redd.it')
+    ) {
+      const shortId = parsedInitial.pathname.split('/').filter(Boolean)[0];
+      if (shortId) {
+        resolvedUrl = `https://www.reddit.com/comments/${shortId}`;
+      }
+    } else if (parsedInitial.pathname.includes('/s/') || parsedInitial.hostname.startsWith('v.redd.it')) {
+      const redirRes = await fetch(resolvedUrl, {
+        method: 'GET',
+        headers: browserHeaders,
+        redirect: 'follow',
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (redirRes.url) {
+        resolvedUrl = redirRes.url;
+      }
+    }
+
+    const parsedResolved = new URL(resolvedUrl);
+    const commentMatch = parsedResolved.pathname.match(/\/comments\/([a-z0-9]+)/i);
+    if (!commentMatch) {
+      throw new Error('Unable to locate the Reddit post ID. Please paste a valid Reddit video post URL.');
+    }
+
+    const postId = commentMatch[1];
+    let listingPayload: unknown = null;
+    for (const host of ['www.reddit.com', 'old.reddit.com']) {
+      const jsonEndpoint = `https://${host}/comments/${postId}.json?raw_json=1`;
+      const res = await fetch(jsonEndpoint, {
+        method: 'GET',
+        headers: {
+          ...browserHeaders,
+          Accept: 'application/json',
+        },
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        listingPayload = await res.json().catch(() => null);
+        if (listingPayload) break;
+      }
+    }
+
+    if (!Array.isArray(listingPayload)) {
+      throw new Error('Reddit temporarily blocked or failed to return post metadata.');
+    }
+
+    const firstChild = listingPayload[0]?.data?.children?.[0]?.data as RedditPostData | undefined;
+    if (!firstChild) {
+      throw new Error('Reddit post was not found or may have been deleted.');
+    }
+
+    const post =
+      firstChild.crosspost_parent_list && firstChild.crosspost_parent_list.length > 0
+        ? firstChild.crosspost_parent_list[0]
+        : firstChild;
+
+    const redditVideo =
+      post.secure_media?.reddit_video ||
+      post.media?.reddit_video ||
+      post.preview?.reddit_video_preview;
+
+    if (!redditVideo?.fallback_url) {
+      throw new Error('No downloadable video stream was found in this Reddit post.');
+    }
+
+    const fallbackUrl = redditVideo.fallback_url;
+    const baseMediaUrl = fallbackUrl.split('/DASH_')[0].split('?')[0];
+    const maxHeight = Number(redditVideo.height || 720);
+
+    // Probe Reddit audio track (v.redd.it stores audio separately)
+    let audioUrl: string | null = null;
+    let audioBytes: number | null = null;
+    if (!redditVideo.is_gif) {
+      for (const audioCandidate of [
+        `${baseMediaUrl}/DASH_AUDIO_128.mp4`,
+        `${baseMediaUrl}/DASH_AUDIO_64.mp4`,
+        `${baseMediaUrl}/DASH_audio.mp4`,
+        `${baseMediaUrl}/audio`,
+      ]) {
+        const probe = await probeRemoteStreamOk(audioCandidate, controller.signal);
+        if (probe.ok) {
+          audioUrl = audioCandidate;
+          audioBytes = probe.bytes;
+          break;
+        }
+      }
+    }
+
+    const candidateHeights = [1080, 720, 480, 360, 240].filter((h) => h <= maxHeight);
+    if (!candidateHeights.includes(maxHeight) && maxHeight > 0) {
+      candidateHeights.unshift(maxHeight);
+    }
+
+    const availableVideos: Array<{ height: number; url: string; bytes: number | null }> = [];
+    for (const h of candidateHeights) {
+      const candidateUrl = `${baseMediaUrl}/DASH_${h}.mp4?source=fallback`;
+      const probe = await probeRemoteStreamOk(candidateUrl, controller.signal);
+      if (probe.ok) {
+        availableVideos.push({ height: h, url: candidateUrl, bytes: probe.bytes });
+      }
+    }
+
+    if (availableVideos.length === 0) {
+      const fallbackProbe = await probeRemoteStreamOk(fallbackUrl, controller.signal);
+      availableVideos.push({
+        height: maxHeight || 720,
+        url: fallbackUrl,
+        bytes: fallbackProbe.bytes,
+      });
+    }
+
+    const title = (post.title || 'Reddit Video').replace(/\s+/g, ' ').trim().slice(0, 160);
+    const author = post.author
+      ? `u/${post.author}${post.subreddit_name_prefixed ? ` • ${post.subreddit_name_prefixed}` : ''}`
+      : post.subreddit_name_prefixed || 'Reddit User';
+    const rawThumb =
+      post.preview?.images?.[0]?.source?.url ||
+      (post.thumbnail && post.thumbnail.startsWith('http') ? post.thumbnail : '');
+    const thumbnail = rawThumb ? rawThumb.replace(/&amp;/g, '&') : DEFAULT_FALLBACK_THUMB;
+    const duration = formatDuration(redditVideo.duration);
+    const views =
+      typeof post.score === 'number' && post.score > 0
+        ? `${post.score.toLocaleString()} upvotes`
+        : 'Public Video';
+    const fileBase = sanitizeFileBase(title, postId).replace(/^TikTok_/, 'Reddit_');
+
+    const qualityList: Array<Record<string, unknown>> = availableVideos.map((v, idx) => {
+      const qLabel =
+        v.height >= 1080
+          ? `${v.height}p Full HD`
+          : v.height >= 720
+          ? `${v.height}p HD`
+          : v.height >= 480
+          ? `${v.height}p SD`
+          : `${v.height}p`;
+      const totalBytes =
+        v.bytes && audioBytes ? v.bytes + audioBytes : v.bytes || null;
+      const sizeStr = formatBytes(totalBytes) || (audioUrl ? 'HD Video + Audio' : 'Direct MP4');
+      const proxiedVideoUrl = buildDownloadProxyUrl(v.url, `${fileBase}_${v.height}p.mp4`, true);
+      const proxiedVideoDl = buildDownloadProxyUrl(v.url, `${fileBase}_${v.height}p.mp4`, false);
+
+      if (audioUrl) {
+        const proxiedAudioUrl = buildDownloadProxyUrl(audioUrl, `${fileBase}_audio.m4a`, true);
+        return {
+          id: `${v.height}p_${idx}`,
+          quality: qLabel,
+          label: qLabel,
+          sublabel: `${sizeStr} • Video + Audio`,
+          url: proxiedVideoUrl,
+          downloadUrl: proxiedVideoDl,
+          qualityLabel: qLabel,
+          format: 'MP4',
+          badge: qLabel,
+          requiresClientMerge: true,
+          videoUrl: proxiedVideoUrl,
+          audioUrl: proxiedAudioUrl,
+          vcodec: 'avc1',
+          acodec: 'mp4a',
+          videoExt: 'mp4',
+          audioExt: 'm4a',
+        };
+      }
+
+      return {
+        id: `${v.height}p_${idx}`,
+        quality: qLabel,
+        label: qLabel,
+        sublabel: `${sizeStr} • Direct MP4`,
+        url: proxiedVideoUrl,
+        downloadUrl: proxiedVideoDl,
+        qualityLabel: qLabel,
+        format: 'MP4',
+        badge: qLabel,
+        requiresClientMerge: false,
+      };
+    });
+
+    const proxiedAudioDownload = audioUrl
+      ? buildDownloadProxyUrl(audioUrl, `${fileBase}_audio.m4a`, false)
+      : undefined;
+    const proxiedAudioPreview = audioUrl
+      ? buildDownloadProxyUrl(audioUrl, `${fileBase}_audio.m4a`, true)
+      : undefined;
+
+    if (audioUrl && proxiedAudioDownload && proxiedAudioPreview) {
+      const aSize = formatBytes(audioBytes) || 'Direct Audio';
+      qualityList.push({
+        id: 'audio',
+        quality: 'Audio',
+        label: 'M4A - Audio Only',
+        sublabel: `${aSize} • High Quality Audio`,
+        url: proxiedAudioPreview,
+        downloadUrl: proxiedAudioDownload,
+        qualityLabel: 'M4A Audio Only',
+        format: 'M4A',
+        badge: 'AUDIO',
+        requiresClientMerge: false,
+      });
+    }
+
+    const hdItem = qualityList[0];
+    const sdItem = qualityList.length > 1 && qualityList[1].id !== 'audio' ? qualityList[1] : undefined;
+
+    return {
+      id: `reddit_${postId}`,
+      originalUrl: cleanUrl,
+      title,
+      author,
+      views,
+      duration,
+      thumbnail,
+      platform: 'Reddit',
+      isSingleQuality: false,
+      previewUrl: hdItem.url,
+      bestVideoUrl: hdItem.videoUrl || hdItem.downloadUrl,
+      bestAudioUrl: proxiedAudioDownload,
+      qualityList,
+      qualities: {
+        hd: {
+          quality: hdItem.qualityLabel,
+          url: hdItem.url,
+          downloadUrl: hdItem.downloadUrl,
+          size: hdItem.sublabel,
+          format: 'MP4',
+          requiresClientMerge: hdItem.requiresClientMerge,
+          ...(hdItem.videoUrl ? { videoUrl: hdItem.videoUrl } : {}),
+          ...(hdItem.audioUrl ? { audioUrl: hdItem.audioUrl } : {}),
+          ...(hdItem.vcodec ? { vcodec: hdItem.vcodec } : {}),
+          ...(hdItem.acodec ? { acodec: hdItem.acodec } : {}),
+          ...(hdItem.videoExt ? { videoExt: hdItem.videoExt } : {}),
+          ...(hdItem.audioExt ? { audioExt: hdItem.audioExt } : {}),
+        },
+        ...(sdItem
+          ? {
+              sd: {
+                quality: sdItem.qualityLabel,
+                url: sdItem.url,
+                downloadUrl: sdItem.downloadUrl,
+                size: sdItem.sublabel,
+                format: 'MP4',
+                requiresClientMerge: sdItem.requiresClientMerge,
+                ...(sdItem.videoUrl ? { videoUrl: sdItem.videoUrl } : {}),
+                ...(sdItem.audioUrl ? { audioUrl: sdItem.audioUrl } : {}),
+                ...(sdItem.vcodec ? { vcodec: sdItem.vcodec } : {}),
+                ...(sdItem.acodec ? { acodec: sdItem.acodec } : {}),
+                ...(sdItem.videoExt ? { videoExt: sdItem.videoExt } : {}),
+                ...(sdItem.audioExt ? { audioExt: sdItem.audioExt } : {}),
+              },
+            }
+          : {}),
+        ...(proxiedAudioDownload && proxiedAudioPreview
+          ? {
+              audio: {
+                quality: 'M4A Audio',
+                url: proxiedAudioPreview,
+                downloadUrl: proxiedAudioDownload,
+                size: formatBytes(audioBytes) || 'Audio Track',
+                format: 'M4A',
+                requiresClientMerge: false,
+              },
+            }
+          : {}),
+      },
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 
 export async function POST(req: NextRequest) {
   try {
@@ -373,11 +716,11 @@ export async function POST(req: NextRequest) {
 
     const detectedPlatform = detectPlatform(cleanUrl, requestedPlatform);
 
-    if (!['facebook', 'youtube', 'instagram', 'tiktok'].includes(detectedPlatform)) {
+    if (!['facebook', 'youtube', 'instagram', 'tiktok', 'reddit'].includes(detectedPlatform)) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Unsupported link. Please paste a valid Facebook, YouTube, Instagram, or TikTok video URL.',
+          error: 'Unsupported link. Please paste a valid Facebook, YouTube, Instagram, TikTok, or Reddit video URL.',
         },
         { status: 400 }
       );
@@ -440,6 +783,34 @@ export async function POST(req: NextRequest) {
     }
 
     if (!backendBaseUrl) {
+      if (detectedPlatform === 'reddit') {
+        try {
+          const redditData = await extractRedditVideoFallback(cleanUrl, 18000);
+          await recordDownloadEvent({
+            platform: 'reddit',
+            videoUrl: cleanUrl,
+            status: 'SUCCESS',
+            quality: 'HD',
+            locale,
+          });
+          return NextResponse.json({ success: true, data: redditData });
+        } catch (redditErr: unknown) {
+          const msg =
+            redditErr instanceof Error
+              ? redditErr.message
+              : 'Unable to extract Reddit video. Please verify the post link is public.';
+          await recordDownloadEvent({
+            platform: 'reddit',
+            videoUrl: cleanUrl,
+            status: 'FAILED',
+            errorMessage: msg,
+            errorCode: 'REDDIT_EXTRACT_FAILED',
+            locale,
+          });
+          return NextResponse.json({ success: false, error: msg }, { status: 422 });
+        }
+      }
+
       const missingErr = 'Video extractor backend is not configured (missing YTDLP_BACKEND_URL).';
       await recordDownloadEvent({
         platform: platformKey,
@@ -490,6 +861,21 @@ export async function POST(req: NextRequest) {
       const payload = await backendRes.json().catch(() => null);
 
       if (!backendRes.ok || !payload?.success || !payload?.data) {
+        if (detectedPlatform === 'reddit') {
+          try {
+            const redditData = await extractRedditVideoFallback(cleanUrl, 16000);
+            await recordDownloadEvent({
+              platform: 'reddit',
+              videoUrl: cleanUrl,
+              status: 'SUCCESS',
+              quality: 'HD',
+              locale,
+            });
+            return NextResponse.json({ success: true, data: redditData });
+          } catch {
+            // Fall through to backend error response
+          }
+        }
         const errMessage =
           payload?.detail ||
           payload?.error ||
@@ -575,6 +961,21 @@ export async function POST(req: NextRequest) {
       });
     } catch (fetchErr: unknown) {
       clearTimeout(timeout);
+      if (detectedPlatform === 'reddit') {
+        try {
+          const redditData = await extractRedditVideoFallback(cleanUrl, 15000);
+          await recordDownloadEvent({
+            platform: 'reddit',
+            videoUrl: cleanUrl,
+            status: 'SUCCESS',
+            quality: 'HD',
+            locale,
+          });
+          return NextResponse.json({ success: true, data: redditData });
+        } catch {
+          // Fall through to standard timeout/unreachable error response
+        }
+      }
       if (fetchErr instanceof Error && fetchErr.name === 'AbortError') {
         const timeoutMsg = 'The extraction request timed out. Please try again.';
         await recordDownloadEvent({

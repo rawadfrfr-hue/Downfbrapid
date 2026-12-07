@@ -24,6 +24,7 @@ enum PlatformKey {
   youtube
   instagram
   tiktok
+  reddit
 }
 
 model AdminUser {

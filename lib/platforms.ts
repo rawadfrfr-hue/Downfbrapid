@@ -1,4 +1,4 @@
-export type PlatformType = 'facebook' | 'youtube' | 'instagram' | 'tiktok';
+export type PlatformType = 'facebook' | 'youtube' | 'instagram' | 'tiktok' | 'reddit';
 export type PagePlatform = 'home' | PlatformType;
 
 export interface PlatformConfig {
@@ -106,6 +106,27 @@ export const PLATFORMS: Record<PlatformType, PlatformConfig> = {
     themeClass: 'theme-tiktok',
     faviconPath: '/favicons/tiktok.svg',
   },
+  reddit: {
+    id: 'reddit',
+    name: 'Reddit',
+    path: '/reddit',
+    heroTitle: 'Download Reddit Videos With Audio in HD',
+    heroSubtitle:
+      'Save public Reddit videos, v.redd.it clips, and GIFs with crystal-clear audio merged in 1080p or 720p MP4 using Save Vibe. Paste any Reddit post or share link below.',
+    placeholder: 'Paste Reddit post URL here (e.g., https://www.reddit.com/r/...)...',
+    primaryColor: '#FF4500',
+    gradientBg: 'from-[#FF4500]/10 via-orange-500/5 to-transparent',
+    buttonBg:
+      'bg-gradient-to-r from-[#FF4500] to-orange-600 hover:from-[#e03d00] hover:to-orange-700 active:from-[#cc3700] active:to-orange-800 focus-visible:ring-[#FF4500] shadow-orange-500/20',
+    focusBorder: 'focus-within:border-[#FF4500] focus-within:ring-[#FF4500]',
+    iconColor: 'text-[#FF4500]',
+    badgeBg: 'bg-orange-50 text-[#FF4500] border border-orange-200/80',
+    featureIconBg: 'bg-orange-100 text-[#FF4500]',
+    selectionClass: 'selection:bg-orange-500/20 selection:text-[#FF4500]',
+    accentGlow: 'rgba(255, 69, 0, 0.15)',
+    themeClass: 'theme-reddit',
+    faviconPath: '/favicons/reddit.svg',
+  },
 };
 
 export const HOME_PLATFORM_CONFIG: PlatformConfig = {
@@ -114,8 +135,8 @@ export const HOME_PLATFORM_CONFIG: PlatformConfig = {
   path: '/',
   heroTitle: 'Download Social Media Videos Free in HD',
   heroSubtitle:
-    'Save Vibe is an all-in-one online video downloader for Facebook, YouTube, Instagram, and TikTok. Paste any public video link below to save watermark-free HD MP4 or MP3 in seconds.',
-  placeholder: 'Paste Facebook, YouTube, Instagram, or TikTok URL here...',
+    'Save Vibe is an all-in-one online video downloader for Facebook, YouTube, Instagram, TikTok, and Reddit. Paste any public video link below to save HD MP4 with audio or MP3 in seconds.',
+  placeholder: 'Paste Facebook, YouTube, Instagram, TikTok, or Reddit URL here...',
   primaryColor: '#1877F2',
   gradientBg: 'from-[#1877F2]/10 via-indigo-500/5 to-transparent',
   buttonBg:

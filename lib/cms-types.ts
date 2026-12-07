@@ -6,12 +6,13 @@ export const PAGE_SLUGS = [
   'youtube',
   'instagram',
   'tiktok',
+  'reddit',
   'youtube-transcript',
 ] as const;
 
 export type CmsPageSlug = (typeof PAGE_SLUGS)[number];
 
-export const PLATFORM_KEYS = ['facebook', 'youtube', 'instagram', 'tiktok'] as const;
+export const PLATFORM_KEYS = ['facebook', 'youtube', 'instagram', 'tiktok', 'reddit'] as const;
 export type CmsPlatformKey = (typeof PLATFORM_KEYS)[number];
 
 export interface CmsFeatureItem {

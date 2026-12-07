@@ -234,7 +234,7 @@ export function DashboardOverviewClient({ initialMetrics }: DashboardOverviewCli
             </div>
 
             <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-              {(['all', 'youtube', 'facebook', 'instagram', 'tiktok'] as const).map((p) => (
+              {(['all', 'youtube', 'facebook', 'instagram', 'tiktok', 'reddit'] as const).map((p) => (
                 <button
                   key={p}
                   type="button"

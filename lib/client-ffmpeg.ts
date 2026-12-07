@@ -176,7 +176,9 @@ function isKnownCorsBlockedHost(urlStr: string): boolean {
       host.includes('cdninstagram.com') ||
       host.includes('instagram.com') ||
       host.includes('tiktokcdn') ||
-      host.includes('tikwm.com')
+      host.includes('tikwm.com') ||
+      host.includes('v.redd.it') ||
+      host.includes('redditmedia.com')
     );
   } catch {
     return false;

@@ -86,10 +86,10 @@ export const VideoFetcher: React.FC<VideoFetcherProps> = ({
       setErrorMessage(
         isBn
           ? platform === 'home'
-            ? 'অনুগ্রহ করে একটি সঠিক ফেসবুক, ইউটিউব, ইনস্টাগ্রাম বা টিকটক ভিডিও লিংক পেস্ট করুন।'
+            ? 'অনুগ্রহ করে একটি সঠিক ফেসবুক, ইউটিউব, ইনস্টাগ্রাম, টিকটক বা রেডিট ভিডিও লিংক পেস্ট করুন।'
             : `অনুগ্রহ করে একটি সঠিক ${platformConfig.name} ভিডিওর লিংক দিন।`
           : platform === 'home'
-          ? 'Please paste a valid Facebook, YouTube, Instagram, or TikTok video link.'
+          ? 'Please paste a valid Facebook, YouTube, Instagram, TikTok, or Reddit video link.'
           : `Please paste or enter a valid ${platformConfig.name} video link.`
       );
       inputRef.current?.focus();

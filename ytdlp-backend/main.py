@@ -25,8 +25,8 @@ import yt_dlp
 
 app = FastAPI(
     title="SaveVibe yt-dlp Backend",
-    description="Direct media link extractor, YouTube proxy streamer & FFmpeg muxer for Facebook, YouTube, Instagram, and TikTok.",
-    version="1.3.0",
+    description="Direct media link extractor, YouTube proxy streamer & FFmpeg muxer for Facebook, YouTube, Instagram, TikTok, and Reddit.",
+    version="1.4.0",
 )
 
 # Optional CORS configuration (Next.js server calls this server-to-server,
@@ -216,6 +216,9 @@ def get_youtube_proxy_candidates(max_tries: int = 6, exclude_proxy: Optional[str
 class ExtractRequest(BaseModel):
     url: HttpUrl
     platform: Optional[str] = None
+    proxyUrl: Optional[str] = None
+    cookies: Optional[str] = None
+    userAgent: Optional[str] = None
 
 
 def verify_api_key(x_api_key: Optional[str] = Header(default=None)) -> None:
@@ -233,6 +236,8 @@ def detect_platform(url_str: str, fallback: Optional[str] = None) -> str:
         return "instagram"
     if any(domain in lower for domain in ("tiktok.com", "vt.tiktok.com", "vm.tiktok.com")):
         return "tiktok"
+    if any(domain in lower for domain in ("reddit.com", "redd.it", "v.redd.it", "rxddit.com")):
+        return "reddit"
     return (fallback or "unknown").lower()
 
 
@@ -553,8 +558,8 @@ def extract_with_ytdlp(
         },
     }
 
-    # Only use residential proxy for YouTube; Facebook/Instagram/TikTok stay direct
-    if platform == "youtube" and proxy_url:
+    # Use residential proxy for YouTube or when explicitly configured via Admin Panel
+    if proxy_url:
         ydl_opts["proxy"] = proxy_url
 
     if platform == "youtube":
@@ -611,16 +616,19 @@ def extract_with_ytdlp(
             progressive_formats = no_watermark
 
     # Only if there are NO confirmed progressive formats AND NO separate audio streams
-    # (e.g., single-file extractor fallback where acodec metadata wasn't populated)
+    # (e.g., single-file extractor fallback or silent Reddit GIFs/videos without an audio track)
     if not progressive_formats and not any_audio_formats:
-        progressive_formats = [
-            f
-            for f in formats
-            if is_direct_http_protocol(f)
-            and (f.get("ext") or "").lower() == "mp4"
-            and (f.get("vcodec") or "").lower() != "none"
-            and (f.get("acodec") or "").lower() != "none"
-        ]
+        if platform == "reddit" and direct_video_only_formats:
+            progressive_formats = list(direct_video_only_formats)
+        else:
+            progressive_formats = [
+                f
+                for f in formats
+                if is_direct_http_protocol(f)
+                and (f.get("ext") or "").lower() == "mp4"
+                and (f.get("vcodec") or "").lower() != "none"
+                and (f.get("acodec") or "").lower() != "none"
+            ]
 
     def audio_sort_key(f: dict[str, Any]) -> tuple[int, int, int, float]:
         a_score = audio_codec_score(f.get("acodec") or "")
@@ -704,6 +712,7 @@ def extract_with_ytdlp(
         "youtube": "YouTube",
         "instagram": "Instagram",
         "tiktok": "TikTok",
+        "reddit": "Reddit",
     }.get(platform, platform.capitalize())
 
     title = (info.get("title") or info.get("description") or f"{platform_display} Video").strip()
@@ -1267,6 +1276,8 @@ def get_referer_for_url(url: str) -> Optional[str]:
         return "https://www.instagram.com/"
     if "tiktok" in lower or "tiktokcdn" in lower or "tikwm" in lower:
         return "https://www.tiktok.com/"
+    if "reddit" in lower or "redd.it" in lower:
+        return "https://www.reddit.com/"
     return None
 
 
@@ -1817,10 +1828,10 @@ async def extract_video(payload: ExtractRequest):
     url_str = str(payload.url).strip()
     platform = detect_platform(url_str, payload.platform)
 
-    if platform not in ("facebook", "youtube", "instagram", "tiktok"):
+    if platform not in ("facebook", "youtube", "instagram", "tiktok", "reddit"):
         raise HTTPException(
             status_code=400,
-            detail="Unsupported URL. Please enter a valid Facebook, YouTube, Instagram, or TikTok video link.",
+            detail="Unsupported URL. Please enter a valid Facebook, YouTube, Instagram, TikTok, or Reddit video link.",
         )
 
     canon_url = canonicalize_url(url_str)
@@ -1855,7 +1866,8 @@ async def extract_video(payload: ExtractRequest):
                 if data is None and last_exc is not None:
                     raise last_exc
             else:
-                data = await asyncio.to_thread(extract_with_ytdlp, url_str, platform, None)
+                explicit_proxy = payload.proxyUrl.strip() if payload.proxyUrl else None
+                data = await asyncio.to_thread(extract_with_ytdlp, url_str, platform, explicit_proxy or None)
 
             extract_cache[cache_key] = data
             return {"success": True, "cached": False, "data": data}

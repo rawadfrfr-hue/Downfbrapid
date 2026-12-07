@@ -57,6 +57,10 @@ html[lang="bn"] body {
   filter: drop-shadow(1.5px 1px 0 #00F2EA);
 }
 
+.theme-reddit .savevibe-logo {
+  color: #FF4500;
+}
+
 .theme-default .savevibe-logo {
   color: #1877F2;
 }

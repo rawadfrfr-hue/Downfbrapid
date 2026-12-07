@@ -29,6 +29,7 @@ const SLUG_LABELS: Record<CmsPageSlug, string> = {
   youtube: 'YouTube Downloader',
   instagram: 'Instagram Downloader',
   tiktok: 'TikTok Downloader',
+  reddit: 'Reddit Downloader',
   'youtube-transcript': 'YouTube Transcript Tool',
 };
 

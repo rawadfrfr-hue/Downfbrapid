@@ -59,6 +59,11 @@ function buildInitialStore(): FileStoreSchema {
 
 function normalizeParsedStore(raw: string): FileStoreSchema {
   const parsed = JSON.parse(raw) as Partial<FileStoreSchema>;
+  const defaultPlatforms = buildDefaultPlatformConfigs();
+  const storedPlatforms = Array.isArray(parsed.platformConfigs) ? parsed.platformConfigs : [];
+  const platformMap = new Map(storedPlatforms.map((p) => [p.platform, p]));
+  const mergedPlatforms = defaultPlatforms.map((def) => platformMap.get(def.platform) || def);
+
   return {
     languages:
       Array.isArray(parsed.languages) && parsed.languages.length > 0
@@ -68,10 +73,7 @@ function normalizeParsedStore(raw: string): FileStoreSchema {
       Array.isArray(parsed.contents) && parsed.contents.length > 0
         ? parsed.contents
         : buildAllDefaultContents(),
-    platformConfigs:
-      Array.isArray(parsed.platformConfigs) && parsed.platformConfigs.length > 0
-        ? parsed.platformConfigs
-        : buildDefaultPlatformConfigs(),
+    platformConfigs: mergedPlatforms,
     globalSettings: parsed.globalSettings || buildDefaultGlobalSettings(),
     downloadLogs: Array.isArray(parsed.downloadLogs) ? parsed.downloadLogs : [],
   };
@@ -922,6 +924,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResponse> {
     facebook: 'Facebook',
     instagram: 'Instagram',
     tiktok: 'TikTok',
+    reddit: 'Reddit',
   };
 
   const breakdownMap = new Map<

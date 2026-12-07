@@ -32,6 +32,11 @@ const PLATFORM_META: Record<
     description: 'Controls watermark-free Standard and High quality TikTok downloads.',
     cookieHint: 'Optional fallback cookies passed to yt-dlp when primary extractor is unavailable.',
   },
+  reddit: {
+    name: 'Reddit',
+    description: 'Controls Reddit v.redd.it video + audio merged HD MP4 and GIF extraction.',
+    cookieHint: 'Optional Netscape reddit.com cookies or OAuth/session cookie if Reddit rate-limits cloud IPs.',
+  },
 };
 
 export function DownloaderSettingsClient({ initialConfigs }: DownloaderSettingsClientProps) {
