@@ -13,20 +13,17 @@ Standalone FastAPI + `yt-dlp` + `FFmpeg` service for extracting and muxing media
 - `GET /api/proxy?token=...` — Verifies HMAC-signed token and streams progressive/audio media through the exact proxy IP used during extraction
 - `GET /api/merge?token=...` — Verifies HMAC-signed token, merges high-quality video + audio using FFmpeg, and streams the `.mp4` file
 
-## Deploy on Railway (Nixpacks + FFmpeg + Node.js)
+## Deploy on Altare.gg / Docker VPS
 
-### Option 1: From this Monorepo
-1. Create a **New Service** in your Railway project and connect this repository.
-2. Go to **Settings → Source → Root Directory** and set it to `/ytdlp-backend`.
-3. Railway will use `railway.json` (`builder: NIXPACKS`) and `nixpacks.toml` (`nixPkgs = ["...", "ffmpeg", "nodejs"]`) to install Python + FFmpeg + Node.js automatically.
-   - Make sure **Builder** in Railway Service Settings is NOT manually locked to `Dockerfile`.
-4. Add Environment Variables in Railway:
+### Option 1: Altare.gg (Docker / Always Free Plan)
+1. Deploy the `/ytdlp-backend` directory using the included `Dockerfile` (which installs Python 3.12, `FFmpeg`, `Node.js`, and `uvicorn`).
+2. Add Environment Variables on Altare.gg:
    - `YTDLP_API_SECRET`: Any strong secret string (must match `YTDLP_API_SECRET` in your Next.js app).
    - `YTDLP_YOUTUBE_PROXIES` *(optional)*: Override `youtube_proxies.txt` with comma/newline-separated proxies (`ip:port:user:pass` or `http://user:pass@ip:port`).
    - `YTDLP_COOKIES_B64` *(optional)*: Base64-encoded `cookies.txt` if needed.
-5. Verify `https://your-ytdlp-backend.up.railway.app/health` returns `"ffmpeg_installed": true`, `"node_installed": true`, and `"youtube_enabled": true`.
+3. Verify `https://savevibe-api.go.altare.global/health` returns `"ffmpeg_installed": true`, `"node_installed": true`, and `"youtube_enabled": true`.
 
-### Option 2: As a Separate Repository / VPS (Docker)
+### Option 2: Self-Hosted Docker VPS
 Copy all files inside `/ytdlp-backend` to a separate GitHub repo or VPS and run:
 
 ```bash
@@ -34,11 +31,11 @@ docker build -t savevibe-ytdlp .
 docker run -d -p 8000:8000 -e YTDLP_API_SECRET="your-secret" savevibe-ytdlp
 ```
 
-## Connect to Next.js Frontend (Vercel / Railway)
+## Connect to Next.js Frontend (Vercel / Hosting)
 
 Set these environment variables on your Next.js deployment:
 
 ```env
-YTDLP_BACKEND_URL=https://your-ytdlp-backend.up.railway.app
+YTDLP_BACKEND_URL=https://savevibe-api.go.altare.global
 YTDLP_API_SECRET=your-secret
 ```

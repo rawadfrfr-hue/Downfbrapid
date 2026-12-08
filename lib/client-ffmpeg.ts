@@ -14,6 +14,8 @@ export interface MergeProgress {
 export interface ClientMergeParams {
   videoUrl: string;
   audioUrl: string;
+  videoProxyUrl?: string;
+  audioProxyUrl?: string;
   filename: string;
   vcodec?: string;
   acodec?: string;
@@ -188,9 +190,10 @@ function isKnownCorsBlockedHost(urlStr: string): boolean {
 async function fetchMediaBytes(
   directUrl: string,
   fallbackFilename: string,
-  onBytes: (received: number, total: number | null) => void
+  onBytes: (received: number, total: number | null) => void,
+  signedProxyUrl?: string
 ): Promise<{ data: Uint8Array; usedProxyFallback: boolean }> {
-  // 1. Primary path: Direct browser fetch from CDN (or Railway /api/proxy) only when CORS is plausibly allowed
+  // 1. Primary path: Direct browser fetch from CDN (or backend /api/proxy) only when CORS is plausibly allowed
   if (!isKnownCorsBlockedHost(directUrl)) {
     const controller = new AbortController();
     const isBackendProxy = directUrl.includes('/api/proxy?');
@@ -221,15 +224,17 @@ async function fetchMediaBytes(
   }
 
   {
-    // 2. Resilient proxy path: fetch via /api/download
-    const canTryProxy = /^https?:\/\//i.test(directUrl);
-    if (!canTryProxy) {
-      throw new Error('Invalid media URL for proxy download.');
-    }
+    // 2. Resilient proxy path: fetch via pre-signed /api/download URL
+    const proxyUrl =
+      signedProxyUrl && signedProxyUrl.startsWith('/api/download')
+        ? signedProxyUrl
+        : directUrl.startsWith('/api/download')
+        ? directUrl
+        : null;
 
-    const proxyUrl = `/api/download?url=${encodeURIComponent(directUrl)}&filename=${encodeURIComponent(
-      fallbackFilename
-    )}&dl=0`;
+    if (!proxyUrl) {
+      throw new Error('Media stream could not be downloaded directly and no signed proxy URL was available.');
+    }
 
     const proxyRes = await fetch(proxyUrl, {
       method: 'GET',
@@ -287,6 +292,8 @@ function detectContainerFromBytes(data: Uint8Array, fallbackExt: string): string
 export async function mergeVideoAndAudioInBrowser({
   videoUrl,
   audioUrl,
+  videoProxyUrl,
+  audioProxyUrl,
   filename,
   vcodec = '',
   acodec = '',
@@ -325,16 +332,26 @@ export async function mergeVideoAndAudioInBrowser({
   const requestedAExt = sanitizeExt(audioExt, 'm4a');
 
   const [videoResult, audioResult] = await Promise.all([
-    fetchMediaBytes(videoUrl, `video.${requestedVExt}`, (rec, tot) => {
-      videoReceived = rec;
-      videoTotal = tot;
-      emitDownloadProgress();
-    }),
-    fetchMediaBytes(audioUrl, `audio.${requestedAExt}`, (rec, tot) => {
-      audioReceived = rec;
-      audioTotal = tot;
-      emitDownloadProgress();
-    }),
+    fetchMediaBytes(
+      videoUrl,
+      `video.${requestedVExt}`,
+      (rec, tot) => {
+        videoReceived = rec;
+        videoTotal = tot;
+        emitDownloadProgress();
+      },
+      videoProxyUrl
+    ),
+    fetchMediaBytes(
+      audioUrl,
+      `audio.${requestedAExt}`,
+      (rec, tot) => {
+        audioReceived = rec;
+        audioTotal = tot;
+        emitDownloadProgress();
+      },
+      audioProxyUrl
+    ),
   ]);
 
   const usedProxyFallback = videoResult.usedProxyFallback || audioResult.usedProxyFallback;

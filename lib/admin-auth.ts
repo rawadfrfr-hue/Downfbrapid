@@ -225,10 +225,13 @@ export async function getAdminSession(): Promise<AdminSessionUser | null> {
 
     // If Prisma AdminUser table has rows, enforce active admin membership
     const prisma = getPrismaClient();
+    const hasConfiguredEmailAllowlist = Boolean(process.env.ADMIN_EMAILS?.trim());
+    let hasAdminRows = false;
     if (prisma) {
       try {
         const count = await prisma.adminUser.count();
         if (count > 0) {
+          hasAdminRows = true;
           const dbAdmin = await prisma.adminUser.findUnique({
             where: { email: user.email.toLowerCase() },
           });
@@ -243,8 +246,12 @@ export async function getAdminSession(): Promise<AdminSessionUser | null> {
           };
         }
       } catch {
-        // Table may not be migrated yet; fall back to ADMIN_EMAILS allowlist check above
+        // Table may not be migrated yet; fall back to ADMIN_EMAILS allowlist check
       }
+    }
+
+    if (!hasConfiguredEmailAllowlist && !hasAdminRows && process.env.NODE_ENV === 'production') {
+      return null;
     }
 
     return {

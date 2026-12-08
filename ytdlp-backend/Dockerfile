@@ -22,5 +22,5 @@ COPY youtube_proxies.txt* ./
 
 EXPOSE 8000
 
-# Railway injects $PORT dynamically
+# Hosting platform (e.g. Altare.gg / Docker) injects $PORT dynamically
 CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]

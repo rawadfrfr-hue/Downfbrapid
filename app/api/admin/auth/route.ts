@@ -14,6 +14,7 @@ import {
 } from '@/lib/admin-auth';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +37,14 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const rl = checkRateLimit(req, 'admin-auth', 10, 15 * 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { success: false, error: 'Too many login attempts. Please try again in 15 minutes.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
+  }
+
   if (!isSameOriginMutation(req)) {
     return NextResponse.json({ success: false, error: 'Invalid request origin.' }, { status: 403 });
   }

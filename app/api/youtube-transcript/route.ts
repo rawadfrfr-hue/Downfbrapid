@@ -11,6 +11,7 @@ import {
   type CaptionLanguageOption,
   type TranscriptSegment,
 } from '@/lib/youtube-transcript';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -446,15 +447,23 @@ async function extractWithInnertubeClient(
 }
 
 export async function POST(req: NextRequest) {
+  const rl = checkRateLimit(req, 'yt-transcript', 20, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { success: false, error: 'Too many transcript requests. Please wait a minute and try again.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
+  }
+
   const startedAt = performance.now();
 
   try {
     const body = await req.json().catch(() => null);
     const rawUrl = typeof body?.url === 'string' ? body.url.trim() : '';
     const requestedLang =
-      typeof body?.lang === 'string' && body.lang.trim() ? body.lang.trim() : undefined;
+      typeof body?.lang === 'string' && body.lang.trim() ? body.lang.trim().slice(0, 16) : undefined;
 
-    if (!rawUrl) {
+    if (!rawUrl || rawUrl.length > 2048) {
       return NextResponse.json(
         { success: false, error: 'Please paste a valid YouTube video URL.' },
         { status: 400 }

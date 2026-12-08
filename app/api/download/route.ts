@@ -1,9 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getYtdlpBackendUrl } from '@/lib/ytdlp-backend';
+import {
+  assertSafeRemoteMediaUrl,
+  verifyDownloadUrlSignature,
+} from '@/lib/download-token';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-function makeDownloadErrorResponse(req: NextRequest, status: number, message: string, dl: string) {
+const MAX_PROXY_BYTES = 512 * 1024 * 1024; // 512 MB hard stream cap
+const MAX_REDIRECTS = 5;
+
+function makeDownloadErrorResponse(
+  req: NextRequest,
+  status: number,
+  message: string,
+  dl: string
+) {
   const accept = (req.headers.get('accept') || '').toLowerCase();
   if (dl !== '0' && accept.includes('text/html')) {
     const safeMsg = message
@@ -21,41 +35,6 @@ function makeDownloadErrorResponse(req: NextRequest, status: number, message: st
 
 const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
-
-function isBlockedHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (
-    host === 'localhost' ||
-    host === '0.0.0.0' ||
-    host === '::1' ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal')
-  ) {
-    return true;
-  }
-
-  // Block private IPv4 ranges & link-local metadata endpoints
-  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4Match) {
-    const [, a, b] = ipv4Match.map(Number);
-    if (
-      a === 10 ||
-      a === 127 ||
-      a === 0 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168)
-    ) {
-      return true;
-    }
-  }
-
-  if (host.startsWith('fe80:') || host.startsWith('fc00:') || host.startsWith('fd00:')) {
-    return true;
-  }
-
-  return false;
-}
 
 function sanitizeFilename(rawName: string): string {
   const cleaned = rawName
@@ -97,36 +76,90 @@ function buildUpstreamHeaders(req: NextRequest, parsedUrl: URL): Record<string, 
   return headers;
 }
 
-function validateDownloadParams(req: NextRequest) {
+async function validateDownloadParams(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   const rawUrl = searchParams.get('url')?.trim();
   const rawFilename = searchParams.get('filename')?.trim() || 'SaveVibe_Video.mp4';
   const dl = searchParams.get('dl') ?? '1';
+  const exp = searchParams.get('exp');
+  const sig = searchParams.get('sig');
 
   if (!rawUrl) {
-    return { error: NextResponse.json({ success: false, error: 'Missing url parameter.' }, { status: 400 }) };
+    return {
+      error: makeDownloadErrorResponse(req, 400, 'Missing url parameter.', dl),
+    };
   }
 
-  let parsedUrl: URL;
+  if (rawUrl.length > 4096) {
+    return {
+      error: makeDownloadErrorResponse(req, 400, 'Media URL exceeds allowed length.', dl),
+    };
+  }
+
+  if (!verifyDownloadUrlSignature(rawUrl, exp, sig)) {
+    return {
+      error: makeDownloadErrorResponse(
+        req,
+        403,
+        'Download link signature is missing or expired. Please fetch the video link again.',
+        dl
+      ),
+    };
+  }
+
+  const backendBaseUrl = getYtdlpBackendUrl();
   try {
-    parsedUrl = new URL(rawUrl);
-  } catch {
-    return { error: NextResponse.json({ success: false, error: 'Invalid media URL.' }, { status: 400 }) };
+    const parsedUrl = await assertSafeRemoteMediaUrl(rawUrl, backendBaseUrl);
+    return { parsedUrl, rawFilename, dl, backendBaseUrl };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Access to media URL is blocked.';
+    const status = msg.includes('blocked') || msg.includes('Credentials') ? 403 : 400;
+    return { error: makeDownloadErrorResponse(req, status, msg, dl) };
+  }
+}
+
+async function fetchWithSafeRedirects(
+  initialUrl: URL,
+  method: 'GET' | 'HEAD',
+  req: NextRequest,
+  signal: AbortSignal,
+  backendBaseUrl?: string,
+  extraHeaders?: Record<string, string>
+): Promise<Response> {
+  let currentUrl = initialUrl;
+
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const headers = {
+      ...buildUpstreamHeaders(req, currentUrl),
+      ...(extraHeaders || {}),
+    };
+
+    const res = await fetch(currentUrl.toString(), {
+      method,
+      headers,
+      redirect: 'manual',
+      signal,
+      cache: 'no-store',
+    });
+
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location');
+      await res.body?.cancel().catch(() => {});
+      if (!location) {
+        throw new Error('Upstream returned redirect without Location header.');
+      }
+      if (hop === MAX_REDIRECTS) {
+        throw new Error('Too many redirects from upstream media host.');
+      }
+      const nextUrlStr = new URL(location, currentUrl).toString();
+      currentUrl = await assertSafeRemoteMediaUrl(nextUrlStr, backendBaseUrl);
+      continue;
+    }
+
+    return res;
   }
 
-  const backendBaseUrl = process.env.YTDLP_BACKEND_URL?.trim().replace(/\/+$/, '');
-  const isAllowedHttpBackend =
-    parsedUrl.protocol === 'http:' && backendBaseUrl && rawUrl.startsWith(backendBaseUrl);
-
-  if (parsedUrl.protocol !== 'https:' && !isAllowedHttpBackend) {
-    return { error: NextResponse.json({ success: false, error: 'Unsupported URL protocol.' }, { status: 400 }) };
-  }
-
-  if (isBlockedHost(parsedUrl.hostname)) {
-    return { error: NextResponse.json({ success: false, error: 'Access to host is blocked.' }, { status: 403 }) };
-  }
-
-  return { parsedUrl, rawFilename, dl };
+  throw new Error('Too many redirects from upstream media host.');
 }
 
 function buildDownloadResponseHeaders(
@@ -147,11 +180,8 @@ function buildDownloadResponseHeaders(
     'Content-Disposition',
     `${disposition}; filename="${safeFilename}"; filename*=UTF-8''${encodeURIComponent(safeFilename)}`
   );
-  responseHeaders.set('Cache-Control', 'private, max-age=300');
+  responseHeaders.set('Cache-Control', 'private, no-store');
   responseHeaders.set('X-Content-Type-Options', 'nosniff');
-  responseHeaders.set('Access-Control-Allow-Origin', '*');
-  responseHeaders.set('Access-Control-Allow-Headers', 'Range');
-  responseHeaders.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
 
   const contentLength = upstreamRes.headers.get('content-length');
   if (contentLength) {
@@ -169,36 +199,74 @@ function buildDownloadResponseHeaders(
   return responseHeaders;
 }
 
+function createCappedStream(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number
+): ReadableStream<Uint8Array> {
+  let bytesTransferred = 0;
+  const reader = body.getReader();
+
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) {
+        controller.close();
+        return;
+      }
+      if (value) {
+        bytesTransferred += value.byteLength;
+        if (bytesTransferred > maxBytes) {
+          await reader.cancel('Stream exceeded maximum allowed proxy size.').catch(() => {});
+          controller.error(new Error('Media stream exceeded maximum allowed size.'));
+          return;
+        }
+        controller.enqueue(value);
+      }
+    },
+    async cancel(reason) {
+      await reader.cancel(reason).catch(() => {});
+    },
+  });
+}
+
 export async function HEAD(req: NextRequest) {
-  const validated = validateDownloadParams(req);
+  const rl = checkRateLimit(req, 'download', 60, 60_000);
+  if (!rl.allowed) {
+    return new NextResponse(null, {
+      status: 429,
+      headers: { 'Retry-After': String(rl.retryAfterSeconds) },
+    });
+  }
+
+  const validated = await validateDownloadParams(req);
   if ('error' in validated) {
     return validated.error;
   }
 
-  const { parsedUrl, rawFilename, dl } = validated;
-  const headers = buildUpstreamHeaders(req, parsedUrl);
+  const { parsedUrl, rawFilename, dl, backendBaseUrl } = validated;
   const controller = new AbortController();
   const connectTimeout = setTimeout(() => controller.abort(), 15000);
 
   try {
-    let upstreamRes = await fetch(parsedUrl.toString(), {
-      method: 'HEAD',
-      headers,
-      redirect: 'follow',
-      signal: controller.signal,
-      cache: 'no-store',
-    });
+    let upstreamRes = await fetchWithSafeRedirects(
+      parsedUrl,
+      'HEAD',
+      req,
+      controller.signal,
+      backendBaseUrl
+    );
 
     // Some CDNs reject HEAD with 403/405; probe safely with 1-byte Range GET
     if (upstreamRes.status === 403 || upstreamRes.status === 405 || upstreamRes.status === 501) {
       await upstreamRes.body?.cancel().catch(() => {});
-      upstreamRes = await fetch(parsedUrl.toString(), {
-        method: 'GET',
-        headers: { ...headers, Range: 'bytes=0-0' },
-        redirect: 'follow',
-        signal: controller.signal,
-        cache: 'no-store',
-      });
+      upstreamRes = await fetchWithSafeRedirects(
+        parsedUrl,
+        'GET',
+        req,
+        controller.signal,
+        backendBaseUrl,
+        { Range: 'bytes=0-0' }
+      );
     }
 
     clearTimeout(connectTimeout);
@@ -231,29 +299,39 @@ export async function HEAD(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const validated = validateDownloadParams(req);
+  const rl = checkRateLimit(req, 'download', 60, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { success: false, error: 'Too many download requests. Please slow down.' },
+      {
+        status: 429,
+        headers: { 'Retry-After': String(rl.retryAfterSeconds) },
+      }
+    );
+  }
+
+  const validated = await validateDownloadParams(req);
   if ('error' in validated) {
     return validated.error;
   }
 
-  const { parsedUrl, rawFilename, dl } = validated;
-  const headers = buildUpstreamHeaders(req, parsedUrl);
-
+  const { parsedUrl, rawFilename, dl, backendBaseUrl } = validated;
   const controller = new AbortController();
   const connectTimeout = setTimeout(() => controller.abort(), 25000);
 
   try {
-    const upstreamRes = await fetch(parsedUrl.toString(), {
-      method: 'GET',
-      headers,
-      redirect: 'follow',
-      signal: controller.signal,
-      cache: 'no-store',
-    });
+    const upstreamRes = await fetchWithSafeRedirects(
+      parsedUrl,
+      'GET',
+      req,
+      controller.signal,
+      backendBaseUrl
+    );
 
     clearTimeout(connectTimeout);
 
     if (!upstreamRes.ok && upstreamRes.status !== 206) {
+      await upstreamRes.body?.cancel().catch(() => {});
       return makeDownloadErrorResponse(
         req,
         upstreamRes.status === 403 || upstreamRes.status === 404 ? 410 : 502,
@@ -262,8 +340,20 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const declaredLen = Number(upstreamRes.headers.get('content-length') || 0);
+    if (Number.isFinite(declaredLen) && declaredLen > MAX_PROXY_BYTES) {
+      await upstreamRes.body?.cancel().catch(() => {});
+      return makeDownloadErrorResponse(
+        req,
+        413,
+        'Media file exceeds the 512 MB proxy download limit.',
+        dl
+      );
+    }
+
     const upstreamType = upstreamRes.headers.get('content-type') || 'video/mp4';
     if (upstreamType.toLowerCase().includes('text/html')) {
+      await upstreamRes.body?.cancel().catch(() => {});
       return makeDownloadErrorResponse(
         req,
         502,
@@ -273,8 +363,11 @@ export async function GET(req: NextRequest) {
     }
 
     const responseHeaders = buildDownloadResponseHeaders(upstreamRes, rawFilename, dl);
+    const bodyStream = upstreamRes.body
+      ? createCappedStream(upstreamRes.body, MAX_PROXY_BYTES)
+      : null;
 
-    return new NextResponse(upstreamRes.body, {
+    return new NextResponse(bodyStream, {
       status: upstreamRes.status,
       headers: responseHeaders,
     });

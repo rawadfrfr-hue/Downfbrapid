@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
+
+const MAX_SEGMENTS = 500;
+const MAX_SEGMENT_CHARS = 2000;
+const MAX_TOTAL_CHARS = 50000;
+const LANG_CODE_REGEX = /^[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{2,8})?$/;
 
 const ANDROID_CLIENT_UA =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
@@ -232,6 +238,14 @@ async function translateSegmentChunk(
 }
 
 export async function POST(req: NextRequest) {
+  const rl = checkRateLimit(req, 'translate-transcript', 20, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { success: false, error: 'Too many translation requests. Please wait a minute and try again.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
+  }
+
   const startedAt = performance.now();
 
   try {
@@ -250,16 +264,43 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!targetLang) {
+    if (rawSegments.length > MAX_SEGMENTS) {
       return NextResponse.json(
-        { success: false, error: 'Please select a target language.' },
+        { success: false, error: `Transcript exceeds the ${MAX_SEGMENTS} segment limit per translation.` },
         { status: 400 }
       );
     }
 
-    const cleanSegments = rawSegments.map((s: unknown) =>
-      normalizeLine(typeof s === 'string' ? s : String(s ?? ''))
-    );
+    if (!targetLang || !LANG_CODE_REGEX.test(targetLang)) {
+      return NextResponse.json(
+        { success: false, error: 'Please select a valid target language.' },
+        { status: 400 }
+      );
+    }
+
+    if (sourceLang !== 'auto' && !LANG_CODE_REGEX.test(sourceLang)) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid source language code.' },
+        { status: 400 }
+      );
+    }
+
+    let totalChars = 0;
+    const cleanSegments = rawSegments.map((s: unknown) => {
+      const normalized = normalizeLine(typeof s === 'string' ? s : String(s ?? '')).slice(
+        0,
+        MAX_SEGMENT_CHARS
+      );
+      totalChars += normalized.length;
+      return normalized;
+    });
+
+    if (totalChars > MAX_TOTAL_CHARS) {
+      return NextResponse.json(
+        { success: false, error: `Transcript exceeds the ${MAX_TOTAL_CHARS} character limit.` },
+        { status: 400 }
+      );
+    }
 
     // Group into ~2200-char chunks (max 35 lines per chunk)
     const chunks: string[][] = [];

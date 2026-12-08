@@ -29,6 +29,8 @@ export interface QualityItem {
   requiresClientMerge?: boolean;
   videoUrl?: string;
   audioUrl?: string;
+  videoProxyUrl?: string;
+  audioProxyUrl?: string;
   vcodec?: string;
   acodec?: string;
   videoExt?: string;
@@ -44,6 +46,8 @@ export interface QualityInfo {
   requiresClientMerge?: boolean;
   videoUrl?: string;
   audioUrl?: string;
+  videoProxyUrl?: string;
+  audioProxyUrl?: string;
   vcodec?: string;
   acodec?: string;
   videoExt?: string;
@@ -81,6 +85,8 @@ interface DownloadOption {
   requiresClientMerge?: boolean;
   videoUrl?: string;
   audioUrl?: string;
+  videoProxyUrl?: string;
+  audioProxyUrl?: string;
   vcodec?: string;
   acodec?: string;
   videoExt?: string;
@@ -210,6 +216,8 @@ export const ResultCard: React.FC<ResultCardProps> = ({
       requiresClientMerge,
       videoUrl,
       audioUrl,
+      videoProxyUrl,
+      audioProxyUrl,
       vcodec,
       acodec,
       videoExt,
@@ -245,10 +253,27 @@ export const ResultCard: React.FC<ResultCardProps> = ({
           .replace('/api/merge?', '/api/merge/prepare?')
           .replace(/&dl=\d+/, '');
 
-        const prepRes = await fetch(prepareUrl, {
+        let prepRes = await fetch(prepareUrl, {
           method: 'POST',
           cache: 'no-store',
         });
+
+        // Cloudflare times out proxied requests after ~100s (524), while the Altare backend
+        // keeps finishing the merge under merge_job_locks; retrying attaches to the finished job.
+        if ([502, 503, 504, 524].includes(prepRes.status)) {
+          setMergeProgress({
+            stage: 'merging',
+            percent: 70,
+            message: isBn
+              ? 'সার্ভারে মার্জ প্রায় শেষ, একটু অপেক্ষা করুন...'
+              : 'Finalizing HD merge on server...',
+          });
+          await new Promise((resolve) => setTimeout(resolve, 1200));
+          prepRes = await fetch(prepareUrl, {
+            method: 'POST',
+            cache: 'no-store',
+          });
+        }
 
         const prepJson = await prepRes.json().catch(() => null);
         if (!prepRes.ok || !prepJson?.success) {
@@ -314,6 +339,8 @@ export const ResultCard: React.FC<ResultCardProps> = ({
         const { blob, ext: mergedExt } = await mergeVideoAndAudioInBrowser({
           videoUrl,
           audioUrl,
+          videoProxyUrl,
+          audioProxyUrl,
           filename: targetFilename,
           vcodec,
           acodec,
@@ -379,6 +406,8 @@ export const ResultCard: React.FC<ResultCardProps> = ({
           requiresClientMerge: data.qualities.sd?.requiresClientMerge,
           videoUrl: data.qualities.sd?.videoUrl,
           audioUrl: data.qualities.sd?.audioUrl,
+          videoProxyUrl: data.qualities.sd?.videoProxyUrl,
+          audioProxyUrl: data.qualities.sd?.audioProxyUrl,
           vcodec: data.qualities.sd?.vcodec,
           acodec: data.qualities.sd?.acodec,
           videoExt: data.qualities.sd?.videoExt,
@@ -398,6 +427,8 @@ export const ResultCard: React.FC<ResultCardProps> = ({
           requiresClientMerge: data.qualities.hd.requiresClientMerge,
           videoUrl: data.qualities.hd.videoUrl,
           audioUrl: data.qualities.hd.audioUrl,
+          videoProxyUrl: data.qualities.hd.videoProxyUrl,
+          audioProxyUrl: data.qualities.hd.audioProxyUrl,
           vcodec: data.qualities.hd.vcodec,
           acodec: data.qualities.hd.acodec,
           videoExt: data.qualities.hd.videoExt,
@@ -417,6 +448,8 @@ export const ResultCard: React.FC<ResultCardProps> = ({
           requiresClientMerge: data.qualities.hd.requiresClientMerge,
           videoUrl: data.qualities.hd.videoUrl,
           audioUrl: data.qualities.hd.audioUrl,
+          videoProxyUrl: data.qualities.hd.videoProxyUrl,
+          audioProxyUrl: data.qualities.hd.audioProxyUrl,
           vcodec: data.qualities.hd.vcodec,
           acodec: data.qualities.hd.acodec,
           videoExt: data.qualities.hd.videoExt,
@@ -436,6 +469,8 @@ export const ResultCard: React.FC<ResultCardProps> = ({
                 requiresClientMerge: data.qualities.sd.requiresClientMerge,
                 videoUrl: data.qualities.sd.videoUrl,
                 audioUrl: data.qualities.sd.audioUrl,
+                videoProxyUrl: data.qualities.sd.videoProxyUrl,
+                audioProxyUrl: data.qualities.sd.audioProxyUrl,
                 vcodec: data.qualities.sd.vcodec,
                 acodec: data.qualities.sd.acodec,
                 videoExt: data.qualities.sd.videoExt,
@@ -499,6 +534,8 @@ export const ResultCard: React.FC<ResultCardProps> = ({
             requiresClientMerge: item.requiresClientMerge,
             videoUrl: item.videoUrl,
             audioUrl: item.audioUrl,
+            videoProxyUrl: item.videoProxyUrl,
+            audioProxyUrl: item.audioProxyUrl,
             vcodec: item.vcodec,
             acodec: item.acodec,
             videoExt: item.videoExt,

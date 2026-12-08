@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPlatformConfigsCached, recordDownloadEvent } from '@/lib/cms-store';
 import type { CmsPlatformKey } from '@/lib/cms-types';
+import { getYtdlpBackendUrl } from '@/lib/ytdlp-backend';
+import { buildSignedDownloadProxyUrl } from '@/lib/download-token';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 const TIKTOK_FALLBACK_THUMB =
   'https://images.unsplash.com/photo-1598899134739-24c46f58b8c0?auto=format&fit=crop&w=800&q=80';
@@ -71,12 +75,7 @@ function sanitizeFileBase(title: string, fallbackId: string): string {
 }
 
 function buildDownloadProxyUrl(mediaUrl: string, filename: string, inline: boolean = false): string {
-  const params = new URLSearchParams({
-    url: mediaUrl,
-    filename,
-    dl: inline ? '0' : '1',
-  });
-  return `/api/download?${params.toString()}`;
+  return buildSignedDownloadProxyUrl(mediaUrl, filename, inline);
 }
 
 interface TikwmAuthor {
@@ -689,6 +688,21 @@ async function extractRedditVideoFallback(cleanUrl: string, timeoutMs: number = 
 
 
 export async function POST(req: NextRequest) {
+  const minRl = checkRateLimit(req, 'fetch-video-min', 25, 60_000);
+  if (!minRl.allowed) {
+    return NextResponse.json(
+      { success: false, error: 'Too many requests. Please wait a minute and try again.' },
+      { status: 429, headers: { 'Retry-After': String(minRl.retryAfterSeconds) } }
+    );
+  }
+  const hourRl = checkRateLimit(req, 'fetch-video-hr', 120, 3_600_000);
+  if (!hourRl.allowed) {
+    return NextResponse.json(
+      { success: false, error: 'Hourly request limit reached. Please try again later.' },
+      { status: 429, headers: { 'Retry-After': String(hourRl.retryAfterSeconds) } }
+    );
+  }
+
   try {
     const body = await req.json();
     const rawUrl = body?.url;
@@ -697,6 +711,13 @@ export async function POST(req: NextRequest) {
     if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) {
       return NextResponse.json(
         { success: false, error: 'Please enter a valid video URL.' },
+        { status: 400 }
+      );
+    }
+
+    if (rawUrl.length > 2048) {
+      return NextResponse.json(
+        { success: false, error: 'URL exceeds maximum allowed length.' },
         { status: 400 }
       );
     }
@@ -747,7 +768,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: pauseReason }, { status: 503 });
     }
 
-    const backendBaseUrl = process.env.YTDLP_BACKEND_URL?.trim().replace(/\/+$/, '');
+    const backendBaseUrl = getYtdlpBackendUrl();
 
     // For TikTok: extract watermark-free Standard & High quality streams directly first,
     // falling back to YTDLP_BACKEND_URL if configured.
@@ -842,19 +863,34 @@ export async function POST(req: NextRequest) {
         headers['X-API-Key'] = apiSecret;
       }
 
-      const backendRes = await fetch(`${backendBaseUrl}/api/extract`, {
+      const requestBody = JSON.stringify({
+        url: cleanUrl,
+        platform: detectedPlatform,
+        ...(activePlatformCfg?.cookies ? { cookies: activePlatformCfg.cookies } : {}),
+        ...(activePlatformCfg?.proxyUrl ? { proxyUrl: activePlatformCfg.proxyUrl } : {}),
+        ...(activePlatformCfg?.userAgent ? { userAgent: activePlatformCfg.userAgent } : {}),
+      });
+
+      let backendRes = await fetch(`${backendBaseUrl}/api/extract`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          url: cleanUrl,
-          platform: detectedPlatform,
-          ...(activePlatformCfg?.cookies ? { cookies: activePlatformCfg.cookies } : {}),
-          ...(activePlatformCfg?.proxyUrl ? { proxyUrl: activePlatformCfg.proxyUrl } : {}),
-          ...(activePlatformCfg?.userAgent ? { userAgent: activePlatformCfg.userAgent } : {}),
-        }),
+        body: requestBody,
         signal: controller.signal,
         cache: 'no-store',
       });
+
+      // Retry once on transient Cloudflare/Altare gateway errors (502/503/504/520-524)
+      if ([502, 503, 504, 520, 521, 522, 523, 524].includes(backendRes.status)) {
+        await backendRes.body?.cancel().catch(() => {});
+        await new Promise((resolve) => setTimeout(resolve, 650));
+        backendRes = await fetch(`${backendBaseUrl}/api/extract`, {
+          method: 'POST',
+          headers,
+          body: requestBody,
+          signal: controller.signal,
+          cache: 'no-store',
+        });
+      }
 
       clearTimeout(timeout);
 
@@ -876,10 +912,14 @@ export async function POST(req: NextRequest) {
             // Fall through to backend error response
           }
         }
+        const isGatewayFailure =
+          !payload && [502, 503, 504, 520, 521, 522, 523, 524].includes(backendRes.status);
         const errMessage =
           payload?.detail ||
           payload?.error ||
-          'Unable to extract a direct download link for this video. Please verify the link is public.';
+          (isGatewayFailure
+            ? `Video extractor backend is temporarily unavailable or timed out (HTTP ${backendRes.status}). Please try again in a moment.`
+            : 'Unable to extract a direct download link for this video. Please verify the link is public.');
         await recordDownloadEvent({
           platform: platformKey,
           videoUrl: cleanUrl,
@@ -902,31 +942,103 @@ export async function POST(req: NextRequest) {
         return maybeRelative;
       };
 
+      const baseTitle = sanitizeFileBase(
+        typeof data.title === 'string' ? data.title : 'SaveVibe_Video',
+        String(data.id || Date.now())
+      );
+
+      const isBackendEndpointUrl = (val: string) =>
+        val.startsWith('/api/') ||
+        val.includes('/api/merge') ||
+        val.includes('/api/proxy') ||
+        val.includes('/api/download');
+
+      const wrapSignedDownload = (
+        resolved: unknown,
+        suffix: string,
+        ext: string,
+        inline: boolean
+      ) => {
+        if (typeof resolved !== 'string' || !resolved) return resolved;
+        if (isBackendEndpointUrl(resolved)) return resolved;
+        if (/^https?:\/\//i.test(resolved)) {
+          const cleanExt = (ext || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
+          return buildSignedDownloadProxyUrl(resolved, `${baseTitle}_${suffix}.${cleanExt}`, inline);
+        }
+        return resolved;
+      };
+
       const normalizedQualityList = Array.isArray(data.qualityList)
-        ? data.qualityList.map((item: Record<string, unknown>) => ({
-            ...item,
-            url: resolveBackendUrl(item.url),
-            downloadUrl: resolveBackendUrl(item.downloadUrl),
-            ...(item.videoUrl ? { videoUrl: resolveBackendUrl(item.videoUrl) } : {}),
-            ...(item.audioUrl ? { audioUrl: resolveBackendUrl(item.audioUrl) } : {}),
-          }))
+        ? data.qualityList.map((item: Record<string, unknown>) => {
+            const resolvedUrl = resolveBackendUrl(item.url);
+            const resolvedDownloadUrl = resolveBackendUrl(item.downloadUrl);
+            const resolvedVideoUrl = item.videoUrl ? resolveBackendUrl(item.videoUrl) : undefined;
+            const resolvedAudioUrl = item.audioUrl ? resolveBackendUrl(item.audioUrl) : undefined;
+            const itemId = String(item.id || 'media');
+            const itemExt = String(item.format || 'mp4');
+            const videoExt = String(item.videoExt || 'mp4');
+            const audioExt = String(item.audioExt || 'm4a');
+
+            return {
+              ...item,
+              url: resolvedUrl,
+              downloadUrl:
+                detectedPlatform === 'tiktok'
+                  ? resolvedDownloadUrl
+                  : wrapSignedDownload(resolvedDownloadUrl, itemId, itemExt, false),
+              ...(resolvedVideoUrl
+                ? {
+                    videoUrl: resolvedVideoUrl,
+                    videoProxyUrl: wrapSignedDownload(resolvedVideoUrl, `${itemId}_v`, videoExt, true),
+                  }
+                : {}),
+              ...(resolvedAudioUrl
+                ? {
+                    audioUrl: resolvedAudioUrl,
+                    audioProxyUrl: wrapSignedDownload(resolvedAudioUrl, `${itemId}_a`, audioExt, true),
+                  }
+                : {}),
+            };
+          })
         : data.qualityList;
 
       const normalizedQualities = data.qualities
         ? Object.fromEntries(
             Object.entries(data.qualities as Record<string, Record<string, unknown>>).map(
-              ([key, val]) => [
-                key,
-                val
-                  ? {
-                      ...val,
-                      url: resolveBackendUrl(val.url),
-                      downloadUrl: resolveBackendUrl(val.downloadUrl),
-                      ...(val.videoUrl ? { videoUrl: resolveBackendUrl(val.videoUrl) } : {}),
-                      ...(val.audioUrl ? { audioUrl: resolveBackendUrl(val.audioUrl) } : {}),
-                    }
-                  : val,
-              ]
+              ([key, val]) => {
+                if (!val) return [key, val];
+                const resolvedUrl = resolveBackendUrl(val.url);
+                const resolvedDownloadUrl = resolveBackendUrl(val.downloadUrl);
+                const resolvedVideoUrl = val.videoUrl ? resolveBackendUrl(val.videoUrl) : undefined;
+                const resolvedAudioUrl = val.audioUrl ? resolveBackendUrl(val.audioUrl) : undefined;
+                const itemExt = String(val.format || (key === 'audio' ? 'm4a' : 'mp4'));
+                const videoExt = String(val.videoExt || 'mp4');
+                const audioExt = String(val.audioExt || 'm4a');
+
+                return [
+                  key,
+                  {
+                    ...val,
+                    url: resolvedUrl,
+                    downloadUrl:
+                      detectedPlatform === 'tiktok'
+                        ? resolvedDownloadUrl
+                        : wrapSignedDownload(resolvedDownloadUrl, key, itemExt, false),
+                    ...(resolvedVideoUrl
+                      ? {
+                          videoUrl: resolvedVideoUrl,
+                          videoProxyUrl: wrapSignedDownload(resolvedVideoUrl, `${key}_v`, videoExt, true),
+                        }
+                      : {}),
+                    ...(resolvedAudioUrl
+                      ? {
+                          audioUrl: resolvedAudioUrl,
+                          audioProxyUrl: wrapSignedDownload(resolvedAudioUrl, `${key}_a`, audioExt, true),
+                        }
+                      : {}),
+                  },
+                ];
+              }
             )
           )
         : data.qualities;

@@ -113,8 +113,24 @@ export async function middleware(req: NextRequest) {
     process.env.ADMIN_SESSION_SECRET?.trim() || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
   let hasCookie = Boolean(sessionCookie && sessionCookie.includes('.'));
-  if (hasCookie && edgeSecret && sessionCookie) {
-    hasCookie = await verifyEdgeHmacToken(sessionCookie, edgeSecret);
+  if (hasCookie && sessionCookie) {
+    if (edgeSecret) {
+      hasCookie = await verifyEdgeHmacToken(sessionCookie, edgeSecret);
+    } else {
+      try {
+        const [body, sig] = sessionCookie.split('.');
+        if (!body || !sig || sig.length < 16) {
+          hasCookie = false;
+        } else {
+          const parsed = JSON.parse(atob(body.replace(/-/g, '+').replace(/_/g, '/'))) as {
+            exp?: number;
+          };
+          hasCookie = Boolean(parsed.exp && parsed.exp > Date.now());
+        }
+      } catch {
+        hasCookie = false;
+      }
+    }
   }
 
   if (!hasCookie) {
@@ -126,7 +142,9 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  return NextResponse.next();
+  const nextRes = NextResponse.next();
+  nextRes.headers.set('Cache-Control', 'no-store, private');
+  return nextRes;
 }
 
 export const config = {

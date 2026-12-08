@@ -3,6 +3,7 @@ import base64
 import concurrent.futures
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -42,6 +43,9 @@ app.add_middleware(
 )
 
 API_SECRET = os.getenv("YTDLP_API_SECRET", "").strip()
+REQUIRE_API_SECRET = os.getenv("REQUIRE_API_SECRET", "false").strip().lower() in ("1", "true", "yes")
+if not API_SECRET:
+    print("[SECURITY WARNING] YTDLP_API_SECRET is not set! /api/extract is unauthenticated. Set YTDLP_API_SECRET immediately.")
 PREFER_CLIENT_MERGE = os.getenv("PREFER_CLIENT_MERGE", "false").strip().lower() in ("1", "true", "yes")
 YOUTUBE_DIRECT_MEDIA_FIRST = os.getenv("YOUTUBE_DIRECT_MEDIA_FIRST", "true").strip().lower() in ("1", "true", "yes")
 MAX_CONCURRENT_MERGES = max(1, int(os.getenv("MAX_CONCURRENT_MERGES", "2")))
@@ -221,9 +225,60 @@ class ExtractRequest(BaseModel):
     userAgent: Optional[str] = None
 
 
+_rate_limit_lock = threading.Lock()
+_rate_limit_buckets: TTLCache[str, tuple[int, float]] = TTLCache(maxsize=4000, ttl=120)
+
+
+def get_request_client_ip(request: Request) -> str:
+    cf_ip = (request.headers.get("cf-connecting-ip") or "").strip()
+    if cf_ip:
+        return cf_ip
+    xff = (request.headers.get("x-forwarded-for") or "").strip()
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def check_backend_rate_limit(request: Request, scope: str, max_requests: int = 45, window_sec: int = 60) -> None:
+    ip = get_request_client_ip(request)
+    key = f"{scope}:{ip}"
+    now = time.time()
+    with _rate_limit_lock:
+        entry = _rate_limit_buckets.get(key)
+        if not entry or entry[1] <= now:
+            _rate_limit_buckets[key] = (1, now + window_sec)
+            return
+        count, reset_at = entry
+        if count >= max_requests:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many requests. Please slow down and try again shortly.",
+            )
+        _rate_limit_buckets[key] = (count + 1, reset_at)
+
+
+def validate_safe_proxy_url(raw_proxy: str) -> str:
+    parsed = urlparse(raw_proxy.strip())
+    if parsed.scheme.lower() not in ("http", "https", "socks5", "socks5h"):
+        raise HTTPException(status_code=400, detail="Unsupported proxyUrl protocol.")
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host in ("localhost", "0.0.0.0", "::1") or host.endswith((".local", ".internal")):
+        raise HTTPException(status_code=400, detail="Invalid proxyUrl host.")
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_multicast:
+            raise HTTPException(status_code=400, detail="Private or loopback proxyUrl IP is not allowed.")
+    except ValueError:
+        pass
+    return raw_proxy.strip()
+
+
 def verify_api_key(x_api_key: Optional[str] = Header(default=None)) -> None:
-    if API_SECRET and x_api_key != API_SECRET:
-        raise HTTPException(status_code=401, detail="Unauthorized: Invalid API key.")
+    if REQUIRE_API_SECRET and not API_SECRET:
+        raise HTTPException(status_code=503, detail="Backend API secret is not configured.")
+    if API_SECRET:
+        if not x_api_key or not hmac.compare_digest(x_api_key.encode("utf-8"), API_SECRET.encode("utf-8")):
+            raise HTTPException(status_code=401, detail="Unauthorized: Invalid API key.")
 
 
 def detect_platform(url_str: str, fallback: Optional[str] = None) -> str:
@@ -1365,6 +1420,9 @@ def download_stream_to_file(
                 if len_hdr and len_hdr.isdigit():
                     total_expected = int(len_hdr)
 
+            if total_expected is not None and total_expected > MAX_MERGE_SIZE_BYTES:
+                raise RuntimeError(f"Media stream exceeds the {MAX_MERGE_SIZE_MB} MB server merge limit.")
+
             with open(dest_path, "wb") as f:
                 for chunk in resp.iter_bytes(chunk_size=131072):
                     if not chunk:
@@ -1373,8 +1431,10 @@ def download_stream_to_file(
                         checked_magic = True
                         if looks_like_text_payload(chunk):
                             raise RuntimeError("Upstream CDN returned an invalid text/HTML response.")
-                    f.write(chunk)
                     bytes_written += len(chunk)
+                    if bytes_written > MAX_MERGE_SIZE_BYTES:
+                        raise RuntimeError(f"Media stream exceeded the {MAX_MERGE_SIZE_MB} MB server merge limit.")
+                    f.write(chunk)
 
         # If server honored Range (206) and more bytes remain, fetch remaining 4 MB chunks
         if total_expected is not None and next_offset > 0 and bytes_written < total_expected:
@@ -1392,8 +1452,12 @@ def download_stream_to_file(
                                     raise RuntimeError(f"Upstream CDN chunk returned HTTP {r_resp.status_code}")
                                 for data in r_resp.iter_bytes(chunk_size=131072):
                                     if data:
-                                        f.write(data)
                                         chunk_written += len(data)
+                                        if bytes_written + chunk_written > MAX_MERGE_SIZE_BYTES:
+                                            raise RuntimeError(
+                                                f"Media stream exceeded the {MAX_MERGE_SIZE_MB} MB server merge limit."
+                                            )
+                                        f.write(data)
                             if chunk_written == 0:
                                 raise RuntimeError("Upstream CDN returned empty range chunk.")
                             bytes_written += chunk_written
@@ -1799,6 +1863,7 @@ async def health_check():
         "youtube_enabled": True,
         "youtube_proxies_loaded": len(YOUTUBE_PROXIES),
         "prefer_client_merge": PREFER_CLIENT_MERGE,
+        "api_secret_configured": bool(API_SECRET),
     }
 
 
@@ -1824,7 +1889,8 @@ def is_retryable_youtube_error(message: str) -> bool:
 
 
 @app.post("/api/extract", dependencies=[Depends(verify_api_key)])
-async def extract_video(payload: ExtractRequest):
+async def extract_video(request: Request, payload: ExtractRequest):
+    check_backend_rate_limit(request, "extract", max_requests=45, window_sec=60)
     url_str = str(payload.url).strip()
     platform = detect_platform(url_str, payload.platform)
 
@@ -1866,7 +1932,11 @@ async def extract_video(payload: ExtractRequest):
                 if data is None and last_exc is not None:
                     raise last_exc
             else:
-                explicit_proxy = payload.proxyUrl.strip() if payload.proxyUrl else None
+                explicit_proxy = (
+                    validate_safe_proxy_url(payload.proxyUrl)
+                    if payload.proxyUrl and payload.proxyUrl.strip()
+                    else None
+                )
                 data = await asyncio.to_thread(extract_with_ytdlp, url_str, platform, explicit_proxy or None)
 
             extract_cache[cache_key] = data
@@ -1988,11 +2058,12 @@ async def ensure_merge_job_ready(job_id: str, job: dict[str, Any]) -> tuple[str,
 
 
 @app.api_route("/api/merge/prepare", methods=["GET", "POST"])
-async def prepare_merged_video(token: str = Query(..., min_length=10)):
+async def prepare_merged_video(request: Request, token: str = Query(..., min_length=10)):
+    check_backend_rate_limit(request, "merge_prepare", max_requests=60, window_sec=60)
     if not FFMPEG_PATH:
         raise HTTPException(
             status_code=503,
-            detail="FFmpeg is not installed on the server. Ensure nixpacks.toml and builder=NIXPACKS are configured.",
+            detail="FFmpeg is not installed on the backend server.",
         )
     job_id = verify_signed_token(token, merge_jobs)
     job = merge_jobs.get(job_id)
@@ -2021,11 +2092,12 @@ async def download_merged_video(
     token: str = Query(..., min_length=10),
     dl: int = Query(default=1),
 ):
+    check_backend_rate_limit(request, "merge_dl", max_requests=90, window_sec=60)
     if not FFMPEG_PATH:
         return make_browser_or_api_error(
             request,
             503,
-            "FFmpeg is not installed on the server. Ensure nixpacks.toml and builder=NIXPACKS are configured.",
+            "FFmpeg is not installed on the backend server.",
             dl,
         )
 
@@ -2261,6 +2333,7 @@ async def proxy_media_stream(
     token: str = Query(..., min_length=10),
     dl: int = Query(default=1),
 ):
+    check_backend_rate_limit(request, "proxy", max_requests=90, window_sec=60)
     try:
         job_id = verify_signed_token(token, proxy_jobs)
     except HTTPException as exc:

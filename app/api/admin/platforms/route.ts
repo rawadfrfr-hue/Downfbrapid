@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSession, isSameOriginMutation } from '@/lib/admin-auth';
 import { listPlatformConfigs, updatePlatformConfig } from '@/lib/cms-store';
 import { platformConfigUpdateSchema } from '@/lib/cms-types';
+import { isBlockedHostname } from '@/lib/download-token';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,6 +40,12 @@ export async function PUT(req: NextRequest) {
         const u = new URL(parsed.data.proxyUrl);
         if (!['http:', 'https:', 'socks5:', 'socks5h:'].includes(u.protocol)) {
           throw new Error('Unsupported proxy protocol');
+        }
+        if (isBlockedHostname(u.hostname)) {
+          return NextResponse.json(
+            { success: false, error: 'Proxy host cannot point to a private or loopback address.' },
+            { status: 400 }
+          );
         }
       } catch {
         return NextResponse.json(

@@ -5,3 +5,5 @@ coverage/
 *.log
 .env*
 !.env.example
+ytdlp-backend/youtube_proxies.txt
+.savevibe-data/admin-auth.json
