@@ -38,7 +38,7 @@ export const FaqSection: React.FC<FaqSectionProps> = ({
   };
 
   return (
-    <section className="w-full max-w-5xl mx-auto px-4 py-10 my-4 border-t border-slate-200/80">
+    <section className="relative z-10 w-full max-w-5xl mx-auto px-4 py-10 my-4 border-t border-slate-200/80">
       {/* Step by Step Guide */}
       <div className="mb-14 text-center">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold mb-3">

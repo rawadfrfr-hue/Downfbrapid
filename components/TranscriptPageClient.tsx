@@ -34,14 +34,17 @@ export function TranscriptPageClient({ locale = 'en' }: TranscriptPageClientProp
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAFAFA] text-[#0F0F0F] theme-youtube">
+    <div className="min-h-screen flex flex-col bg-white text-[#0F0F0F] theme-youtube">
       <Header platform="youtube" locale={locale} />
 
-      <main className="flex-1 flex flex-col items-center">
+      <main className="relative flex-1 flex flex-col items-center w-full">
+        {/* Theme-colored top fade blending seamlessly into white */}
+        <div aria-hidden="true" className="hero-top-fade" />
+
         <TranscriptWorkspace locale={locale} />
 
         {/* Capabilities & Format Overview */}
-        <section className="w-full max-w-3xl mx-auto px-4 py-12 border-t border-[#E5E5E5] space-y-10">
+        <section className="relative z-10 w-full max-w-3xl mx-auto px-4 py-12 border-t border-[#E5E5E5] space-y-10">
           <div>
             <div className="text-center mb-8 space-y-1.5">
               <h2 className="text-xl sm:text-2xl font-bold text-[#0F0F0F] tracking-tight">

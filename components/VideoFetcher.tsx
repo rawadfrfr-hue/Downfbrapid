@@ -144,7 +144,7 @@ export const VideoFetcher: React.FC<VideoFetcherProps> = ({
   };
 
   return (
-    <section className="w-full max-w-3xl mx-auto text-center pt-6 sm:pt-10 pb-8 px-4">
+    <section className="relative z-10 w-full max-w-3xl mx-auto text-center pt-6 sm:pt-10 pb-8 px-4">
       {/* Hero Header Section */}
       <div className="space-y-4 mb-8 sm:mb-9">
         {/* Top Feature Image Banner with explicit width/height to prevent CLS */}
@@ -169,7 +169,7 @@ export const VideoFetcher: React.FC<VideoFetcherProps> = ({
           {platformConfig.heroTitle}
         </h1>
 
-        <p className="max-w-2xl mx-auto text-sm sm:text-base text-slate-600 font-normal leading-relaxed">
+        <p className="max-w-2xl mx-auto text-sm sm:text-base text-slate-700 font-normal leading-relaxed">
           {platformConfig.heroSubtitle}
         </p>
       </div>

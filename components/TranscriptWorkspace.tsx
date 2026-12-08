@@ -613,13 +613,13 @@ export const TranscriptWorkspace: React.FC<TranscriptWorkspaceProps> = ({ locale
   };
 
   return (
-    <section className="w-full max-w-3xl mx-auto pt-8 sm:pt-12 pb-10 px-4">
+    <section className="relative z-10 w-full max-w-3xl mx-auto pt-8 sm:pt-12 pb-10 px-4">
       {/* Minimal SaaS Header */}
       <div className="text-center space-y-2.5 mb-8">
         <h1 className="text-2xl sm:text-4xl font-bold text-[#0F0F0F] tracking-tight leading-tight text-balance">
           {isBn ? 'ইউটিউব ট্রান্সক্রিপ্ট ডাউনলোডার' : 'YouTube Transcript Downloader'}
         </h1>
-        <p className="max-w-xl mx-auto text-sm sm:text-[15px] text-[#606060] leading-relaxed">
+        <p className="max-w-xl mx-auto text-sm sm:text-[15px] text-[#404040] leading-relaxed">
           {isBn
             ? 'যেকোনো ইউটিউব ভিডিওর কথা ও সাবটাইটেল বের করুন, বাংলাসহ ৪০+ ভাষায় অনুবাদ করুন এবং TXT, SRT, VTT বা PDF হিসেবে সেভ করুন।'
             : 'Extract, translate, search, and export YouTube captions in clean text, subtitles, or PDF.'}

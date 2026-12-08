@@ -63,7 +63,7 @@ export function PlatformPageClient({
 
   return (
     <div
-      className={`min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 transition-colors duration-200 ${platformConfig.themeClass}`}
+      className={`min-h-screen flex flex-col bg-white text-slate-900 transition-colors duration-200 ${platformConfig.themeClass}`}
     >
       {/* Top Header */}
       <Header
@@ -74,7 +74,10 @@ export function PlatformPageClient({
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col justify-start items-center">
+      <main className="relative flex-1 flex flex-col justify-start items-center w-full">
+        {/* Theme-colored top fade blending seamlessly into white */}
+        <div aria-hidden="true" className="hero-top-fade" />
+
         <VideoFetcher
           platform={platform}
           locale={locale}

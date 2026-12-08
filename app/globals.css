@@ -64,3 +64,135 @@ html[lang="bn"] body {
 .theme-default .savevibe-logo {
   color: #1877F2;
 }
+
+/* Top-down theme gradient wash blending smoothly into white */
+.hero-top-fade {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 430px;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(255, 255, 255, 0.48) 42%,
+      rgba(255, 255, 255, 0.88) 76%,
+      #ffffff 100%
+    ),
+    linear-gradient(
+      105deg,
+      rgba(24, 119, 242, 0.36) 0%,
+      rgba(59, 130, 246, 0.30) 52%,
+      rgba(99, 102, 241, 0.28) 100%
+    );
+}
+
+@media (min-width: 640px) {
+  .hero-top-fade {
+    height: 500px;
+  }
+}
+
+.theme-default .hero-top-fade {
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(255, 255, 255, 0.48) 42%,
+      rgba(255, 255, 255, 0.88) 76%,
+      #ffffff 100%
+    ),
+    linear-gradient(
+      105deg,
+      rgba(24, 119, 242, 0.36) 0%,
+      rgba(59, 130, 246, 0.30) 52%,
+      rgba(99, 102, 241, 0.28) 100%
+    );
+}
+
+.theme-facebook .hero-top-fade {
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(255, 255, 255, 0.48) 42%,
+      rgba(255, 255, 255, 0.88) 76%,
+      #ffffff 100%
+    ),
+    linear-gradient(
+      105deg,
+      rgba(24, 119, 242, 0.40) 0%,
+      rgba(37, 99, 235, 0.32) 55%,
+      rgba(56, 189, 248, 0.30) 100%
+    );
+}
+
+.theme-youtube .hero-top-fade {
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(255, 255, 255, 0.50) 42%,
+      rgba(255, 255, 255, 0.89) 76%,
+      #ffffff 100%
+    ),
+    linear-gradient(
+      105deg,
+      rgba(255, 0, 0, 0.34) 0%,
+      rgba(230, 0, 35, 0.30) 50%,
+      rgba(244, 63, 94, 0.28) 100%
+    );
+}
+
+.theme-instagram .hero-top-fade {
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(255, 255, 255, 0.48) 42%,
+      rgba(255, 255, 255, 0.88) 76%,
+      #ffffff 100%
+    ),
+    linear-gradient(
+      105deg,
+      rgba(131, 58, 180, 0.38) 0%,
+      rgba(225, 48, 108, 0.34) 52%,
+      rgba(247, 119, 55, 0.30) 100%
+    );
+}
+
+.theme-tiktok .hero-top-fade {
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(255, 255, 255, 0.48) 42%,
+      rgba(255, 255, 255, 0.88) 76%,
+      #ffffff 100%
+    ),
+    linear-gradient(
+      105deg,
+      rgba(0, 242, 234, 0.32) 0%,
+      rgba(15, 23, 42, 0.14) 50%,
+      rgba(255, 0, 80, 0.28) 100%
+    );
+}
+
+.theme-reddit .hero-top-fade {
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(255, 255, 255, 0.50) 42%,
+      rgba(255, 255, 255, 0.89) 76%,
+      #ffffff 100%
+    ),
+    linear-gradient(
+      105deg,
+      rgba(255, 69, 0, 0.36) 0%,
+      rgba(249, 115, 22, 0.30) 52%,
+      rgba(251, 146, 60, 0.28) 100%
+    );
+}
+
