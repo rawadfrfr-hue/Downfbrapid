@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
 import '../globals.css';
 import { SITE_URL, OG_IMAGE_URL, getMetadataBase } from '@/lib/seo-data';
 import { getActiveLanguagesCached, getGlobalSettingsCached } from '@/lib/cms-store';
@@ -7,9 +7,10 @@ import { MaintenanceView } from '@/components/MaintenanceView';
 import { CustomScriptInjector } from '@/components/CustomScriptInjector';
 import { ActiveLanguagesProvider } from '@/components/ActiveLanguagesProvider';
 
-const inter = Inter({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
-  variable: '--font-sans',
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-plus-jakarta',
   display: 'swap',
 });
 
@@ -78,9 +79,9 @@ export default async function EnRootLayout({ children }: { children: React.React
   ]);
 
   return (
-    <html lang="en" dir="ltr" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+    <html lang="en" dir="ltr" className={`${plusJakartaSans.variable} ${jetbrainsMono.variable}`}>
       <body
-        className="font-sans antialiased bg-[#F8FAFC] text-slate-900 selection:bg-[#1877F2]/20 selection:text-[#1877F2]"
+        className="font-sans antialiased bg-[#F8FAFC] text-[#1E293B] selection:bg-[#1877F2]/20 selection:text-[#1877F2]"
         suppressHydrationWarning
       >
         <CustomScriptInjector

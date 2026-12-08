@@ -34,7 +34,7 @@ export function TranscriptPageClient({ locale = 'en' }: TranscriptPageClientProp
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-[#0F0F0F] theme-youtube">
+    <div className="min-h-screen flex flex-col bg-white text-[#1E293B] theme-youtube">
       <Header platform="youtube" locale={locale} />
 
       <main className="relative flex-1 flex flex-col items-center w-full">
@@ -47,7 +47,7 @@ export function TranscriptPageClient({ locale = 'en' }: TranscriptPageClientProp
         <section className="relative z-10 w-full max-w-3xl mx-auto px-4 py-12 border-t border-[#E5E5E5] space-y-10">
           <div>
             <div className="text-center mb-8 space-y-1.5">
-              <h2 className="text-xl sm:text-2xl font-bold text-[#0F0F0F] tracking-tight">
+              <h2 className="text-xl sm:text-2xl font-semibold text-[#1E293B] tracking-tight">
                 {isBn
                   ? 'ইউটিউব ক্যাপশন অনুবাদ, রূপান্তর ও এক্সপোর্ট করুন'
                   : 'Translate, Transliterate, and Export YouTube Captions'}
@@ -106,7 +106,7 @@ export function TranscriptPageClient({ locale = 'en' }: TranscriptPageClientProp
 
           {/* Step-by-Step Transcript Workflow */}
           <div className="pt-8 border-t border-[#E5E5E5]">
-            <h2 className="text-lg sm:text-xl font-bold text-[#0F0F0F] text-center mb-6">
+            <h2 className="text-lg sm:text-xl font-semibold text-[#1E293B] text-center mb-6">
               {isBn
                 ? 'কীভাবে ইউটিউব ট্রান্সক্রিপ্ট বের ও এক্সপোর্ট করবেন'
                 : 'How to Extract & Export YouTube Transcripts'}
@@ -132,7 +132,7 @@ export function TranscriptPageClient({ locale = 'en' }: TranscriptPageClientProp
 
           {/* Rich Guide Text for SEO Depth */}
           <article className="p-6 rounded-[12px] bg-white border border-[#E5E5E5] space-y-3 text-xs sm:text-[13px] text-[#606060] leading-relaxed">
-            <h2 className="text-base sm:text-lg font-bold text-[#0F0F0F]">
+            <h2 className="text-base sm:text-lg font-semibold text-[#1E293B]">
               {isBn
                 ? 'কেন Save Vibe ইউটিউব ট্রান্সক্রিপ্ট ডাউনলোডার ব্যবহার করবেন?'
                 : 'Why Use the Save Vibe YouTube Transcript Downloader?'}
@@ -196,7 +196,7 @@ export function TranscriptPageClient({ locale = 'en' }: TranscriptPageClientProp
         {/* Frequently Asked Questions (All answers remain in DOM for SSR indexing) */}
         <section className="w-full max-w-3xl mx-auto px-4 py-10 mb-6 border-t border-[#E5E5E5]">
           <div className="text-center mb-7 space-y-1.5">
-            <h2 className="text-xl sm:text-2xl font-bold text-[#0F0F0F] tracking-tight">
+            <h2 className="text-xl sm:text-2xl font-semibold text-[#1E293B] tracking-tight">
               {isBn ? 'সচরাচর জিজ্ঞাসিত প্রশ্ন (FAQ)' : 'Frequently Asked Questions'}
             </h2>
             <p className="text-xs sm:text-sm text-[#606060]">

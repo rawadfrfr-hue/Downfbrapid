@@ -165,11 +165,11 @@ export const VideoFetcher: React.FC<VideoFetcherProps> = ({
         </div>
 
         {/* Platform Specific Headline */}
-        <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-slate-900 tracking-tight leading-[1.12] text-balance">
+        <h1 className="max-w-2xl mx-auto text-[22px] sm:text-[32px] lg:text-[36px] font-semibold text-[#1E293B] tracking-[-0.02em] leading-[1.22] text-balance">
           {platformConfig.heroTitle}
         </h1>
 
-        <p className="max-w-2xl mx-auto text-sm sm:text-base text-slate-700 font-normal leading-relaxed">
+        <p className="max-w-2xl mx-auto text-sm sm:text-base text-slate-600 font-normal leading-relaxed">
           {platformConfig.heroSubtitle}
         </p>
       </div>

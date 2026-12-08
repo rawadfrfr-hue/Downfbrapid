@@ -312,16 +312,11 @@ export const Header: React.FC<HeaderProps> = ({
       >
         <div className="max-w-5xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Brand Logo & Name */}
-          <Link href={homeHref} className="flex items-center gap-2 sm:gap-3 group focus:outline-none shrink-0">
+          <Link href={homeHref} className="flex items-center gap-2 sm:gap-2.5 group focus:outline-none shrink-0">
             <BrandLogoSvg className="w-8 h-8 sm:w-9 sm:h-9 group-hover:scale-105" />
-            <div className="flex flex-col">
-              <span className="font-bold text-lg sm:text-xl tracking-tight text-slate-900 leading-none group-hover:text-slate-800 whitespace-nowrap">
-                {resolvedSiteName}
-              </span>
-              <span className="text-[10px] font-medium text-slate-500 leading-none mt-1 whitespace-nowrap">
-                {isBn ? 'সোশ্যাল ভিডিও ডাউনলোডার' : 'Social Video Downloader'}
-              </span>
-            </div>
+            <span className="font-semibold text-lg sm:text-xl tracking-tight text-[#1E293B] leading-none group-hover:text-[#111827] whitespace-nowrap">
+              {resolvedSiteName}
+            </span>
           </Link>
 
           {/* Desktop Quick Nav Links */}
@@ -403,14 +398,9 @@ export const Header: React.FC<HeaderProps> = ({
                   className="flex items-center gap-2.5 group focus:outline-none"
                 >
                   <BrandLogoSvg className="w-7 h-7" />
-                  <div className="flex flex-col">
-                    <span className="font-extrabold text-base text-slate-900 leading-none font-sans tracking-tight">
-                      {resolvedSiteName}
-                    </span>
-                    <span className="text-[10px] font-medium text-slate-500 leading-none mt-1">
-                      {isBn ? 'সোশ্যাল ভিডিও ডাউনলোডার' : 'Social Video Downloader'}
-                    </span>
-                  </div>
+                  <span className="font-semibold text-base text-[#1E293B] leading-none font-sans tracking-tight">
+                    {resolvedSiteName}
+                  </span>
                 </Link>
 
                 <button

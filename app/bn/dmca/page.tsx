@@ -34,7 +34,7 @@ export default function BnDmcaPage() {
               <Scale className="w-7 h-7" />
             </div>
             <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-semibold text-[#1E293B] tracking-tight">
                 DMCA ও কপিরাইট নীতিমালা
               </h1>
               <p className="text-xs text-slate-500 mt-1">

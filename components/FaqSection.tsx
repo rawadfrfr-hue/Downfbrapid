@@ -45,7 +45,7 @@ export const FaqSection: React.FC<FaqSectionProps> = ({
           <DownloadCloud className="w-3.5 h-3.5 text-blue-600" />
           {isBn ? 'সহজ ধাপে ধাপে নির্দেশিকা' : 'Easy Step-by-Step Guide'}
         </div>
-        <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mb-2">
+        <h2 className="text-xl sm:text-2xl font-semibold text-[#1E293B] tracking-tight mb-2">
           {isBn
             ? isHome
               ? 'কীভাবে অনলাইনে সোশ্যাল মিডিয়া ভিডিও ডাউনলোড করবেন'
@@ -72,12 +72,12 @@ export const FaqSection: React.FC<FaqSectionProps> = ({
             >
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <span className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 font-extrabold text-sm flex items-center justify-center border border-blue-100">
+                  <span className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 font-bold text-sm flex items-center justify-center border border-blue-100">
                     0{idx + 1}
                   </span>
                   <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                 </div>
-                <h3 className="text-sm font-bold text-slate-900 mb-1">{stepItem.title}</h3>
+                <h3 className="text-sm font-semibold text-[#1E293B] mb-1">{stepItem.title}</h3>
                 <p className="text-xs text-slate-600 leading-relaxed">{stepItem.description}</p>
               </div>
             </div>
@@ -92,7 +92,7 @@ export const FaqSection: React.FC<FaqSectionProps> = ({
             <HelpCircle className="w-3.5 h-3.5" />
             {isBn ? 'সচরাচর জিজ্ঞাসিত প্রশ্ন (FAQ)' : 'Frequently Asked Questions'}
           </div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mb-2">
+          <h2 className="text-xl sm:text-2xl font-semibold text-[#1E293B] tracking-tight mb-2">
             {isBn
               ? isHome
                 ? 'Save Vibe ভিডিও ডাউনলোডার সম্পর্কিত প্রশ্নোত্তর'
@@ -124,7 +124,7 @@ export const FaqSection: React.FC<FaqSectionProps> = ({
                   type="button"
                   onClick={() => toggleFaq(idx)}
                   aria-expanded={isOpen}
-                  className="w-full flex items-center justify-between p-4 text-left font-semibold text-slate-900 text-xs sm:text-sm focus:outline-none focus:bg-slate-50/80"
+                  className="w-full flex items-center justify-between p-4 text-left font-semibold text-[#1E293B] text-xs sm:text-sm focus:outline-none focus:bg-slate-50/80"
                 >
                   <span className="pr-4">{faq.question}</span>
                   <ChevronDown

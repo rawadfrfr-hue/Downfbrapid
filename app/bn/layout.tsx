@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono, Noto_Sans_Bengali } from 'next/font/google';
+import { Plus_Jakarta_Sans, JetBrains_Mono, Noto_Sans_Bengali } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import '../globals.css';
 import { SITE_URL, OG_IMAGE_URL, getMetadataBase } from '@/lib/seo-data';
@@ -8,14 +8,16 @@ import { MaintenanceView } from '@/components/MaintenanceView';
 import { CustomScriptInjector } from '@/components/CustomScriptInjector';
 import { ActiveLanguagesProvider } from '@/components/ActiveLanguagesProvider';
 
-const inter = Inter({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
-  variable: '--font-sans',
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-plus-jakarta',
   display: 'swap',
 });
 
 const notoSansBengali = Noto_Sans_Bengali({
   subsets: ['bengali', 'latin'],
+  weight: ['400', '500', '600', '700'],
   variable: '--font-bengali',
   display: 'swap',
 });
@@ -93,10 +95,10 @@ export default async function BnRootLayout({ children }: { children: React.React
     <html
       lang="bn"
       dir="ltr"
-      className={`${inter.variable} ${notoSansBengali.variable} ${jetbrainsMono.variable}`}
+      className={`${plusJakartaSans.variable} ${notoSansBengali.variable} ${jetbrainsMono.variable}`}
     >
       <body
-        className="font-sans antialiased bg-[#F8FAFC] text-slate-900 selection:bg-[#1877F2]/20 selection:text-[#1877F2]"
+        className="font-sans antialiased bg-[#F8FAFC] text-[#1E293B] selection:bg-[#1877F2]/20 selection:text-[#1877F2]"
         suppressHydrationWarning
       >
         <CustomScriptInjector

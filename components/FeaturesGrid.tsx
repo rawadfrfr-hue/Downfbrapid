@@ -158,7 +158,7 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
       {/* Title & Subtitle */}
       <div>
         <div className="text-center mb-6 space-y-1.5">
-          <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+          <h2 className="text-lg sm:text-xl font-semibold text-[#1E293B] tracking-tight">
             {isBn
               ? isHome
                 ? 'কেন Save Vibe ভিডিও ডাউনলোডার ব্যবহার করবেন?'
@@ -176,7 +176,7 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
         <div className="mb-10 max-w-4xl mx-auto">
           <div className="flex items-center justify-center gap-2 mb-3.5">
             <span className="h-px bg-slate-200/80 flex-1 max-w-[50px] sm:max-w-[90px]" />
-            <span className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider text-center px-1">
+            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider text-center px-1">
               {isBn
                 ? isHome
                   ? 'সাপোর্টেড প্ল্যাটফর্ম ডাউনলোডারসমূহ'
@@ -234,7 +234,7 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
                 <div className={`p-3 rounded-xl ${style.bgColor} ${style.color}`}>
                   <IconComponent className="w-6 h-6" />
                 </div>
-                <h3 className="text-base font-bold text-slate-900">{feature.title}</h3>
+                <h3 className="text-base font-semibold text-[#1E293B]">{feature.title}</h3>
                 <p className="text-xs text-slate-600 leading-relaxed">{feature.description}</p>
               </div>
             );
@@ -245,10 +245,10 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
       {/* Rich Platform Guide & Supported Formats Section */}
       <article className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-6 sm:p-8 space-y-5">
         <div className="space-y-2">
-          <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[#1877F2] bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-md">
+          <span className="inline-block text-[11px] font-semibold uppercase tracking-wider text-[#1877F2] bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-md">
             {seoInfo.guideBadge}
           </span>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-semibold text-[#1E293B] tracking-tight">
             {seoInfo.guideTitle}
           </h2>
         </div>
@@ -283,7 +283,7 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
             <div className="p-2 rounded-lg bg-amber-50 text-amber-600">
               <Wrench className="w-4 h-4" />
             </div>
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+            <h2 className="text-lg sm:text-xl font-semibold text-[#1E293B] tracking-tight">
               {bnSeo.troubleshootingTitle}
             </h2>
           </div>
@@ -294,7 +294,7 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
                 key={tIdx}
                 className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/70 space-y-2"
               >
-                <h3 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
+                <h3 className="text-xs sm:text-sm font-semibold text-[#1E293B] leading-snug">
                   {item.issue}
                 </h3>
                 <p className="text-xs text-slate-600 leading-relaxed">{item.solution}</p>
