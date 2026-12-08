@@ -10,19 +10,16 @@ import {
   Facebook,
   Youtube,
   Instagram,
-  Film,
-  Play,
-  Camera,
-  Music,
   FileText,
-  Home,
   Flame,
+  ChevronDown,
 } from 'lucide-react';
 import { PLATFORMS, PagePlatform, PlatformType, getPlatformConfig } from '@/lib/platforms';
 import {
   Locale,
   getLocaleFromPathname,
   getLocalizedPath,
+  normalizePathname,
   stripLocalePrefix,
 } from '@/lib/i18n';
 import type { CmsLanguageRecord } from '@/lib/cms-types';
@@ -63,6 +60,10 @@ export const Header: React.FC<HeaderProps> = ({
   siteName,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({
+    downloaders: true,
+    tools: true,
+  });
   const pathname = usePathname();
   const siteLangContext = useSiteLanguages();
 
@@ -232,51 +233,76 @@ export const Header: React.FC<HeaderProps> = ({
     },
   ];
 
-  // Slide-out Sidebar Items
-  const sidebarMenuItems = [
+  // Slide-out Sidebar Accordion Categories
+  const sidebarCategories = [
     {
-      id: 'home',
-      label: isBn ? 'হোম (সব প্ল্যাটফর্ম)' : 'Home (All-in-One)',
-      path: homeHref,
-      icon: Home,
+      id: 'downloaders',
+      title: isBn ? 'ডাউনলোডার' : 'Downloaders',
+      items: [
+        {
+          id: 'youtube' as PlatformType,
+          label: isBn ? 'ইউটিউব ডাউনলোডার' : 'YouTube Downloader',
+          path: getLocalizedPath(PLATFORMS.youtube.path, resolvedLocale),
+          dotColorClass: 'bg-red-600',
+          activeTextClass: 'text-red-600',
+          activeBgClass: 'bg-red-50/90',
+        },
+        {
+          id: 'facebook' as PlatformType,
+          label: isBn ? 'ফেসবুক ডাউনলোডার' : 'Facebook Downloader',
+          path: getLocalizedPath(PLATFORMS.facebook.path, resolvedLocale),
+          dotColorClass: 'bg-[#1877F2]',
+          activeTextClass: 'text-[#1877F2]',
+          activeBgClass: 'bg-blue-50/90',
+        },
+        {
+          id: 'instagram' as PlatformType,
+          label: isBn ? 'ইনস্টাগ্রাম ডাউনলোডার' : 'Instagram Downloader',
+          path: getLocalizedPath(PLATFORMS.instagram.path, resolvedLocale),
+          dotColorClass: 'bg-[#E1306C]',
+          activeTextClass: 'text-[#E1306C]',
+          activeBgClass: 'bg-pink-50/90',
+        },
+        {
+          id: 'tiktok' as PlatformType,
+          label: isBn ? 'টিকটক ডাউনলোডার' : 'TikTok Downloader',
+          path: getLocalizedPath(PLATFORMS.tiktok.path, resolvedLocale),
+          dotColorClass: 'bg-slate-900',
+          activeTextClass: 'text-slate-900',
+          activeBgClass: 'bg-slate-100',
+        },
+        {
+          id: 'reddit' as PlatformType,
+          label: isBn ? 'রেডিট ডাউনলোডার' : 'Reddit Downloader',
+          path: getLocalizedPath(PLATFORMS.reddit.path, resolvedLocale),
+          dotColorClass: 'bg-[#FF4500]',
+          activeTextClass: 'text-[#FF4500]',
+          activeBgClass: 'bg-orange-50/90',
+        },
+      ],
     },
     {
-      id: 'facebook' as PlatformType,
-      label: isBn ? 'ফেসবুক ডাউনলোডার' : 'Facebook Downloader',
-      path: getLocalizedPath(PLATFORMS.facebook.path, resolvedLocale),
-      icon: Film,
-    },
-    {
-      id: 'youtube' as PlatformType,
-      label: isBn ? 'ইউটিউব ডাউনলোডার' : 'YouTube Downloader',
-      path: getLocalizedPath(PLATFORMS.youtube.path, resolvedLocale),
-      icon: Play,
-    },
-    {
-      id: 'instagram' as PlatformType,
-      label: isBn ? 'ইনস্টাগ্রাম ডাউনলোডার' : 'Instagram Downloader',
-      path: getLocalizedPath(PLATFORMS.instagram.path, resolvedLocale),
-      icon: Camera,
-    },
-    {
-      id: 'tiktok' as PlatformType,
-      label: isBn ? 'টিকটক ডাউনলোডার' : 'TikTok Downloader',
-      path: getLocalizedPath(PLATFORMS.tiktok.path, resolvedLocale),
-      icon: Music,
-    },
-    {
-      id: 'reddit' as PlatformType,
-      label: isBn ? 'রেডিট ডাউনলোডার' : 'Reddit Downloader',
-      path: getLocalizedPath(PLATFORMS.reddit.path, resolvedLocale),
-      icon: Flame,
-    },
-    {
-      id: 'youtube-transcript',
-      label: isBn ? 'ইউটিউব ট্রান্সক্রিপ্ট' : 'YouTube Transcript',
-      path: getLocalizedPath('/youtube-transcript', resolvedLocale),
-      icon: FileText,
+      id: 'tools',
+      title: isBn ? 'টুলস' : 'Tools',
+      items: [
+        {
+          id: 'youtube-transcript',
+          label: isBn ? 'ইউটিউব ট্রান্সক্রিপ্ট' : 'YouTube Transcript',
+          path: getLocalizedPath('/youtube-transcript', resolvedLocale),
+          dotColorClass: 'bg-red-600',
+          activeTextClass: 'text-red-600',
+          activeBgClass: 'bg-red-50/90',
+        },
+      ],
     },
   ];
+
+  const toggleCategory = (categoryId: string) => {
+    setOpenCategories((prev) => ({
+      ...prev,
+      [categoryId]: !prev[categoryId],
+    }));
+  };
 
   return (
     <>
@@ -366,20 +392,22 @@ export const Header: React.FC<HeaderProps> = ({
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', damping: 30, stiffness: 300 }}
               data-platform={activePlatform}
-              className={`relative w-[75vw] max-w-xs h-full bg-[#F9FAFB] text-slate-900 shadow-2xl flex flex-col z-50 border-r border-slate-200/60 overflow-y-auto ${activeThemeClass}`}
+              aria-label={isBn ? 'মোবাইল নেভিগেশন মেনু' : 'Mobile Navigation Menu'}
+              className={`relative w-[75vw] max-w-xs h-full bg-white text-slate-900 shadow-2xl flex flex-col z-50 border-r border-slate-200/80 overflow-y-auto ${activeThemeClass}`}
             >
-              <div className="p-4 border-b border-slate-200/50 flex items-center justify-between bg-[#F9FAFB]">
+              {/* Top Brand Logo & Close Button */}
+              <div className="px-4 py-3.5 border-b border-slate-200/70 flex items-center justify-between bg-[#F8FAFC]/80 shrink-0">
                 <Link
                   href={homeHref}
                   onClick={() => setIsMenuOpen(false)}
-                  className="flex items-center gap-2.5 group"
+                  className="flex items-center gap-2.5 group focus:outline-none"
                 >
                   <BrandLogoSvg className="w-7 h-7" />
                   <div className="flex flex-col">
                     <span className="font-extrabold text-base text-slate-900 leading-none font-sans tracking-tight">
-                      Save Vibe
+                      {resolvedSiteName}
                     </span>
-                    <span className="text-[10px] font-medium text-slate-400 leading-none mt-1">
+                    <span className="text-[10px] font-medium text-slate-500 leading-none mt-1">
                       {isBn ? 'সোশ্যাল ভিডিও ডাউনলোডার' : 'Social Video Downloader'}
                     </span>
                   </div>
@@ -389,40 +417,91 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={() => setIsMenuOpen(false)}
                   aria-label={isBn ? 'সাইডবার মেনু বন্ধ করুন' : 'Close Sidebar Menu'}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-200/50 transition-colors focus:outline-none"
+                  className="p-2 -mr-1 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-200/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="flex-1 px-3 py-3 space-y-1">
-                {sidebarMenuItems.map((item) => {
-                  const isActive =
-                    item.path === '/' || item.path === '/bn'
-                      ? pathname === item.path
-                      : pathname === item.path;
-                  const Icon = item.icon;
+              {/* Accordion + Tree Line Navigation List */}
+              <nav
+                aria-label={isBn ? 'সাইডবার নেভিগেশন' : 'Sidebar Navigation'}
+                className="flex-1 px-3 py-4 space-y-2.5"
+              >
+                {sidebarCategories.map((category) => {
+                  const isExpanded = Boolean(openCategories[category.id]);
+                  const sectionPanelId = `sidebar-category-${category.id}`;
 
                   return (
-                    <Link
-                      key={item.id}
-                      href={item.path}
-                      onClick={() => setIsMenuOpen(false)}
-                      className={`w-full py-2 px-3 rounded-lg transition-colors duration-150 flex items-center gap-2.5 border-none shadow-none text-left ${
-                        isActive
-                          ? 'bg-slate-200/60 font-bold text-slate-900'
-                          : 'text-slate-800 hover:bg-slate-200/40'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4 text-slate-700 shrink-0 stroke-[1.75]" />
-                      <span className="text-xs font-bold text-slate-800 font-sans tracking-tight">
-                        {item.label}
-                      </span>
-                    </Link>
+                    <div key={category.id} className="space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => toggleCategory(category.id)}
+                        aria-expanded={isExpanded}
+                        aria-controls={sectionPanelId}
+                        className="w-full min-h-[42px] px-3 py-2 rounded-lg flex items-center justify-between text-left text-[13px] font-semibold tracking-tight text-slate-900 hover:bg-slate-100/80 active:bg-slate-100 transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+                      >
+                        <span>{category.title}</span>
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                            isExpanded ? 'rotate-180 text-slate-600' : 'rotate-0'
+                          }`}
+                        />
+                      </button>
+
+                      <AnimatePresence initial={false}>
+                        {isExpanded && (
+                          <motion.div
+                            id={sectionPanelId}
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.18, ease: 'easeOut' }}
+                            className="overflow-hidden"
+                          >
+                            <ul className="ml-3.5 pl-3 border-l border-slate-200/90 space-y-0.5 py-0.5">
+                              {category.items.map((item) => {
+                                const isActive =
+                                  normalizePathname(pathname) === normalizePathname(item.path);
+
+                                return (
+                                  <li key={item.id}>
+                                    <Link
+                                      href={item.path}
+                                      onClick={() => setIsMenuOpen(false)}
+                                      aria-current={isActive ? 'page' : undefined}
+                                      className={`group w-full min-h-[40px] py-2 px-2.5 rounded-lg transition-colors duration-150 flex items-center gap-2.5 text-[13px] ${
+                                        isActive
+                                          ? `${item.activeBgClass} ${item.activeTextClass} font-semibold`
+                                          : 'text-slate-600 font-medium hover:text-slate-900 hover:bg-slate-100/70'
+                                      }`}
+                                    >
+                                      <span
+                                        aria-hidden="true"
+                                        className={`w-1.5 h-1.5 rounded-full shrink-0 transition-colors duration-150 ${
+                                          isActive
+                                            ? item.dotColorClass
+                                            : 'bg-slate-300 group-hover:bg-slate-500'
+                                        }`}
+                                      />
+                                      <span className="truncate leading-snug">{item.label}</span>
+                                    </Link>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
                   );
                 })}
+              </nav>
 
-                <div className="pt-3 mt-3 border-t border-slate-200/60">
+              {/* Bottom Language Switcher & Copyright */}
+              <div className="mt-auto border-t border-slate-200/70 bg-[#F8FAFC]/70 shrink-0">
+                <div className="px-3 py-2.5">
                   <LanguageSwitcher
                     languages={languagesList}
                     currentLocale={resolvedLocale}
@@ -431,10 +510,10 @@ export const Header: React.FC<HeaderProps> = ({
                     onSelectLanguage={() => setIsMenuOpen(false)}
                   />
                 </div>
-              </div>
 
-              <div className="p-3 text-[10px] text-slate-400 text-center font-normal border-t border-slate-200/40">
-                {isBn ? '© ২০২৬ Save Vibe ডাউনলোডার' : '© 2026 Save Vibe Downloader'}
+                <div className="px-3 py-2.5 text-[11px] text-slate-400 text-center font-normal border-t border-slate-200/60">
+                  {isBn ? '© ২০২৬ Save Vibe ডাউনলোডার' : '© 2026 Save Vibe Downloader'}
+                </div>
               </div>
             </motion.aside>
           </div>
