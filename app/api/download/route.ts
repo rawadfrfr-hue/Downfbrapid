@@ -44,7 +44,7 @@ function sanitizeFilename(rawName: string): string {
     .slice(0, 80);
 
   if (!cleaned) return 'SaveVibe_Video.mp4';
-  if (/\.(mp4|m4a|mp3|webm)$/i.test(cleaned)) return cleaned;
+  if (/\.(mp4|m4a|mp3|webm|mkv)$/i.test(cleaned)) return cleaned;
   return `${cleaned}.mp4`;
 }
 

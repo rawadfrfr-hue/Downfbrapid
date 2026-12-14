@@ -193,8 +193,10 @@ async function fetchMediaBytes(
   onBytes: (received: number, total: number | null) => void,
   signedProxyUrl?: string
 ): Promise<{ data: Uint8Array; usedProxyFallback: boolean }> {
+  const isSameOriginProxy = directUrl.startsWith('/api/');
+
   // 1. Primary path: Direct browser fetch from CDN (or backend /api/proxy) only when CORS is plausibly allowed
-  if (!isKnownCorsBlockedHost(directUrl)) {
+  if (!isSameOriginProxy && !isKnownCorsBlockedHost(directUrl)) {
     const controller = new AbortController();
     const isBackendProxy = directUrl.includes('/api/proxy?');
     const connectTimer = setTimeout(() => controller.abort(), isBackendProxy ? 15000 : 5000);
@@ -228,7 +230,7 @@ async function fetchMediaBytes(
     const proxyUrl =
       signedProxyUrl && signedProxyUrl.startsWith('/api/download')
         ? signedProxyUrl
-        : directUrl.startsWith('/api/download')
+        : directUrl.startsWith('/api/download') || directUrl.startsWith('/api/proxy')
         ? directUrl
         : null;
 

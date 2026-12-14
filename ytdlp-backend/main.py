@@ -281,18 +281,33 @@ def verify_api_key(x_api_key: Optional[str] = Header(default=None)) -> None:
             raise HTTPException(status_code=401, detail="Unauthorized: Invalid API key.")
 
 
+def _is_allowed_host_or_subdomain(hostname: str, root_domain: str) -> bool:
+    host = hostname.lower().rstrip(".")
+    return host == root_domain or host.endswith(f".{root_domain}")
+
+
+def is_allowed_reddit_host(hostname: str) -> bool:
+    return any(
+        _is_allowed_host_or_subdomain(hostname, d)
+        for d in ("reddit.com", "redd.it", "rxddit.com", "vxreddit.com", "ddreddit.com", "redditmedia.com")
+    )
+
+
 def detect_platform(url_str: str, fallback: Optional[str] = None) -> str:
-    lower = url_str.lower()
-    if any(domain in lower for domain in ("youtube.com", "youtu.be", "youtube-nocookie.com")):
-        return "youtube"
-    if any(domain in lower for domain in ("facebook.com", "fb.watch", "fb.gg", "fb.com")):
-        return "facebook"
-    if any(domain in lower for domain in ("instagram.com", "instagr.am")):
-        return "instagram"
-    if any(domain in lower for domain in ("tiktok.com", "vt.tiktok.com", "vm.tiktok.com")):
-        return "tiktok"
-    if any(domain in lower for domain in ("reddit.com", "redd.it", "v.redd.it", "rxddit.com")):
-        return "reddit"
+    try:
+        host = (urlparse(url_str).hostname or "").lower()
+        if any(_is_allowed_host_or_subdomain(host, d) for d in ("youtube.com", "youtu.be", "youtube-nocookie.com")):
+            return "youtube"
+        if any(_is_allowed_host_or_subdomain(host, d) for d in ("facebook.com", "fb.watch", "fb.gg", "fb.com")):
+            return "facebook"
+        if any(_is_allowed_host_or_subdomain(host, d) for d in ("instagram.com", "instagr.am")):
+            return "instagram"
+        if any(_is_allowed_host_or_subdomain(host, d) for d in ("tiktok.com", "tikwm.com")):
+            return "tiktok"
+        if is_allowed_reddit_host(host):
+            return "reddit"
+    except Exception:
+        pass
     return (fallback or "unknown").lower()
 
 
@@ -542,6 +557,16 @@ def is_h264_codec(vcodec: str) -> bool:
     return any(k in c for k in ("avc", "h264"))
 
 
+def is_vpx_codec(vcodec: str) -> bool:
+    c = vcodec.lower()
+    return any(k in c for k in ("vp8", "vp9", "vp09"))
+
+
+def is_av1_codec(vcodec: str) -> bool:
+    c = vcodec.lower()
+    return any(k in c for k in ("av01", "av1"))
+
+
 def video_codec_score(vcodec: str) -> int:
     c = vcodec.lower()
     if any(k in c for k in ("avc", "h264")):
@@ -569,7 +594,7 @@ def audio_codec_score(acodec: str) -> int:
 def is_webm_video(fmt: dict[str, Any]) -> bool:
     ext = (fmt.get("ext") or "").lower()
     vcodec = (fmt.get("vcodec") or "").lower()
-    return ext == "webm" or any(k in vcodec for k in ("vp8", "vp9", "vp09"))
+    return ext == "webm" or is_vpx_codec(vcodec)
 
 
 def is_webm_audio(fmt: dict[str, Any]) -> bool:
@@ -608,8 +633,13 @@ def extract_with_ytdlp(
         "extract_flat": False,
         "format_sort": ["vcodec:h264", "acodec:aac", "ext:mp4:m4a"],
         "http_headers": {
-            "User-Agent": DEFAULT_USER_AGENT,
+            "User-Agent": (
+                "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)"
+                if platform == "reddit"
+                else DEFAULT_USER_AGENT
+            ),
             "Accept-Language": "en-US,en;q=0.9",
+            **({"Cookie": "over18=1"} if platform == "reddit" else {}),
         },
     }
 
@@ -865,16 +895,27 @@ def extract_with_ytdlp(
                 seen_heights.add(h)
             elif len(candidates) > 0:
                 continue
-            # Keep 2K/4K VP9/WebM in WebM when >1080p to avoid slow 4K CPU transcode;
-            # For Facebook and <=1080p videos, always deliver universal H.264+AAC MP4.
-            use_webm_container = (
-                platform == "youtube"
-                and h > 1080
-                and is_webm_video(f)
-            )
-            if use_webm_container:
+            # Pair video & audio for zero-CPU stream copy (-c copy) without video re-encoding:
+            # - VP8/VP9 + Opus/Vorbis -> .webm (or .mkv if audio is AAC/M4A)
+            # - AV1 + Opus/Vorbis -> .mkv; AV1 + AAC/M4A -> .mp4
+            # - H.264/HEVC + AAC/M4A -> .mp4
+            vcodec_str = (f.get("vcodec") or "").lower()
+            v_ext = (f.get("ext") or "").lower()
+            if is_vpx_codec(vcodec_str) or v_ext == "webm":
                 paired_audio = best_merge_webm_audio or best_merge_audio
-                out_ext = "webm"
+                if paired_audio and is_webm_audio(paired_audio):
+                    out_ext = "webm"
+                elif paired_audio and is_mp4_compatible_audio(paired_audio):
+                    out_ext = "mkv"
+                else:
+                    out_ext = "webm"
+            elif is_av1_codec(vcodec_str):
+                if best_merge_mp4_audio and v_ext != "webm":
+                    paired_audio = best_merge_mp4_audio
+                    out_ext = "mp4"
+                else:
+                    paired_audio = best_merge_webm_audio or best_merge_audio
+                    out_ext = "mkv" if (paired_audio and is_webm_audio(paired_audio)) else "mp4"
             else:
                 paired_audio = best_merge_mp4_audio or best_merge_audio
                 out_ext = "mp4"
@@ -1514,33 +1555,56 @@ def remove_file_quietly(path: str) -> None:
             pass
 
 
-def is_universal_h264_stream(video_probe: Optional[dict[str, Any]]) -> bool:
-    if not video_probe:
-        return False
-    codec = (video_probe.get("codec_name") or "").lower()
-    pix_fmt = (video_probe.get("pix_fmt") or "").lower()
-    if codec != "h264":
-        return False
-    return pix_fmt in ("", "yuv420p", "yuvj420p")
-
-
-def ensure_universal_mp4(file_path: str, nonce: str) -> str:
-    """Verify a merged MP4 has standard H.264 yuv420p video + AAC audio; transcode if not (fixes black screen / unplayable VP9/AV1/HEVC)."""
+def ensure_mp4_compatible_output(file_path: str, nonce: str) -> tuple[str, str]:
+    """Ensure merged output is container-compatible with ZERO video re-encoding (-c:v copy always).
+    - If VP8/VP9/AV1 + Opus/Vorbis ended up in .mp4, remux cleanly via -c copy to .webm or .mkv.
+    - If output stays .mp4 and audio is not AAC/MP3, keep -c:v copy and convert ONLY audio to AAC.
+    """
+    cur_ext = os.path.splitext(file_path)[1].lstrip(".").lower() or "mp4"
     if not FFMPEG_PATH or not FFPROBE_PATH:
-        return file_path
+        return file_path, cur_ext
+    if cur_ext in ("webm", "mkv"):
+        return file_path, cur_ext
+
     probed = probe_media_streams(file_path)
     v_probe = probed.get("video")
     a_probe = probed.get("audio")
     if not v_probe:
-        return file_path
+        return file_path, cur_ext
 
-    v_ok = is_universal_h264_stream(v_probe)
+    v_codec = (v_probe.get("codec_name") or "").lower()
     a_codec = (a_probe.get("codec_name") or "").lower() if a_probe else ""
-    a_ok = a_codec in ("aac", "mp3", "")
+    a_is_mp4 = a_codec in ("aac", "mp3", "")
+    a_is_webm = a_codec in ("opus", "vorbis")
 
-    if v_ok and a_ok:
-        return file_path
+    if v_codec in ("vp8", "vp9") and (a_is_webm or not a_probe):
+        remux_path = f"{file_path}.{nonce}.remux.webm"
+        cmd = [FFMPEG_PATH, "-y", "-loglevel", "error", "-i", file_path, "-map", "0:v:0"]
+        if a_probe:
+            cmd.extend(["-map", "0:a:0"])
+        cmd.extend(["-c", "copy", "-avoid_negative_ts", "make_zero", "-f", "webm", remux_path])
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if res.returncode == 0 and os.path.exists(remux_path) and os.path.getsize(remux_path) > 0:
+            remove_file_quietly(file_path)
+            return remux_path, "webm"
+        remove_file_quietly(remux_path)
 
+    if v_codec in ("vp8", "vp9", "av1") and a_is_webm:
+        remux_path = f"{file_path}.{nonce}.remux.mkv"
+        cmd = [FFMPEG_PATH, "-y", "-loglevel", "error", "-i", file_path, "-map", "0:v:0"]
+        if a_probe:
+            cmd.extend(["-map", "0:a:0"])
+        cmd.extend(["-c", "copy", "-avoid_negative_ts", "make_zero", "-f", "matroska", remux_path])
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if res.returncode == 0 and os.path.exists(remux_path) and os.path.getsize(remux_path) > 0:
+            remove_file_quietly(file_path)
+            return remux_path, "mkv"
+        remove_file_quietly(remux_path)
+
+    if a_is_mp4:
+        return file_path, cur_ext
+
+    # Keep video untouched (-c:v copy) and convert ONLY audio to AAC for MP4 compatibility
     repaired_path = f"{file_path}.{nonce}.fixed.mp4"
     cmd = [
         FFMPEG_PATH,
@@ -1554,31 +1618,17 @@ def ensure_universal_mp4(file_path: str, nonce: str) -> str:
     ]
     if a_probe:
         cmd.extend(["-map", "0:a:0"])
-    if v_ok:
-        cmd.extend(["-c:v", "copy"])
-    else:
-        cmd.extend([
-            "-c:v", "libx264",
-            "-pix_fmt", "yuv420p",
-            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-            "-preset", "veryfast",
-            "-crf", "21",
-            "-profile:v", "high",
-            "-level", "4.1",
-        ])
+    cmd.extend(["-c:v", "copy"])
     if a_probe:
-        if a_ok:
-            cmd.extend(["-c:a", "copy"])
-        else:
-            cmd.extend(["-c:a", "aac", "-b:a", "192k"])
-    cmd.extend(["-movflags", "+faststart", "-f", "mp4", repaired_path])
+        cmd.extend(["-c:a", "aac", "-b:a", "192k"])
+    cmd.extend(["-movflags", "+faststart", "-avoid_negative_ts", "make_zero", "-f", "mp4", repaired_path])
 
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     if res.returncode == 0 and os.path.exists(repaired_path) and os.path.getsize(repaired_path) > 0:
         os.replace(repaired_path, file_path)
-        return file_path
+        return file_path, "mp4"
     remove_file_quietly(repaired_path)
-    return file_path
+    return file_path, cur_ext
 
 
 def merge_media_to_faststart_file(
@@ -1587,7 +1637,7 @@ def merge_media_to_faststart_file(
     base_output_path: str,
     use_proxy_for_direct: bool = True,
 ) -> tuple[str, str]:
-    """Download via httpx (chunked Range), validate codecs via ffprobe, mux/transcode to universal faststart MP4/WebM, and delete temps."""
+    """Download via httpx (chunked Range), probe codecs via ffprobe, stream-copy mux (-c copy / -c:v copy) without video re-encoding, and delete temps."""
     if not FFMPEG_PATH:
         raise RuntimeError("FFmpeg binary is not installed on the server.")
 
@@ -1598,10 +1648,7 @@ def merge_media_to_faststart_file(
     platform = (job.get("platform") or "").lower()
     height = int(job.get("height") or 0)
     requested_ext = (job.get("out_ext") or "mp4").lower()
-    if requested_ext not in ("mp4", "webm"):
-        requested_ext = "mp4"
-    # Facebook & <=1080p must always produce universal .mp4
-    if platform != "youtube" or height <= 1080:
+    if requested_ext not in ("mp4", "webm", "mkv"):
         requested_ext = "mp4"
 
     actual_ext = requested_ext
@@ -1661,33 +1708,53 @@ def merge_media_to_faststart_file(
                 real_vcodec = (v_probe.get("codec_name") or "").lower() if v_probe else ""
                 real_acodec = (a_probe.get("codec_name") or "").lower() if a_probe else acodec
 
-                # Keep 2K/4K YouTube WebM as WebM to avoid CPU timeouts; everything else => universal H.264 + AAC MP4
-                keep_webm = (
-                    platform == "youtube"
-                    and height > 1080
-                    and requested_ext == "webm"
-                    and real_vcodec in ("vp8", "vp9")
+                v_is_vpx = (
+                    real_vcodec in ("vp8", "vp9")
+                    or (not real_vcodec and is_vpx_codec(vcodec_hint))
+                )
+                v_is_av1 = (
+                    real_vcodec == "av1"
+                    or (not real_vcodec and is_av1_codec(vcodec_hint))
+                )
+                a_is_webm = (
+                    real_acodec in ("opus", "vorbis")
+                    or (not real_acodec and any(k in acodec for k in ("opus", "vorbis")))
+                )
+                a_is_mp4 = (
+                    real_acodec in ("aac", "mp3")
+                    or (not a_probe and any(k in acodec for k in ("mp4a", "aac", "mp3")))
                 )
 
-                if keep_webm:
-                    actual_ext = "webm"
-                    v_codec_arg = "copy"
-                    can_copy_audio = real_acodec in ("opus", "vorbis", "")
-                    a_codec_arg = "copy" if can_copy_audio else "libopus"
+                # NEVER re-encode video (-c:v copy always). Pick native container for zero-CPU -c copy:
+                # 1. VP9/VP8 or AV1 + Opus/Vorbis -> .webm (for VP8/VP9) or .mkv (for AV1 / mixed) with -c copy
+                # 2. VP8/VP9 + AAC/MP3 -> .mkv with -c copy (zero re-encoding)
+                # 3. H.264/HEVC/AV1 + AAC/MP3 -> .mp4 with -c copy
+                # 4. H.264/HEVC/AV1 + Opus when .mp4 is required -> -c:v copy -c:a aac
+                v_codec_arg = "copy"
+                if (v_is_vpx or v_is_av1) and a_is_webm:
+                    if v_is_vpx and requested_ext != "mkv":
+                        actual_ext = "webm"
+                    elif requested_ext == "webm":
+                        actual_ext = "webm"
+                    else:
+                        actual_ext = "mkv"
+                    a_codec_arg = "copy"
+                elif v_is_vpx:
+                    actual_ext = "mkv"
+                    a_codec_arg = "copy"
+                elif requested_ext == "mkv":
+                    actual_ext = "mkv"
+                    a_codec_arg = "copy"
+                elif requested_ext == "webm" and v_is_av1:
+                    actual_ext = "webm" if (a_is_webm or not real_acodec) else "mkv"
+                    a_codec_arg = "copy"
                 else:
                     actual_ext = "mp4"
-                    # Stream-copy ONLY if confirmed standard 8-bit H.264 (or if ffprobe unavailable and hint is h264).
-                    # Transcode VP8/VP9/AV1/HEVC/10-bit to H.264 yuv420p so players never show black screen or fail to open!
-                    if v_probe:
-                        v_is_h264 = is_universal_h264_stream(v_probe)
-                    else:
-                        v_is_h264 = is_h264_codec(vcodec_hint)
-                    v_codec_arg = "copy" if v_is_h264 else "libx264"
-                    can_copy_audio = real_acodec in ("aac", "mp3") or (not a_probe and any(k in acodec for k in ("mp4a", "aac", "mp3")))
-                    a_codec_arg = "copy" if can_copy_audio else "aac"
+                    a_codec_arg = "copy" if a_is_mp4 else "aac"
 
                 def run_ffmpeg_mux(vc: str, ac: str, ext_out: str) -> tuple[int, str, str]:
                     out_file = f"{part_path}.{ext_out}"
+                    ffmpeg_fmt = "matroska" if ext_out == "mkv" else ext_out
                     cmd = [
                         FFMPEG_PATH,
                         "-y",
@@ -1701,34 +1768,32 @@ def merge_media_to_faststart_file(
                         "0:v:0",
                         "-map",
                         "1:a:0",
-                        "-c:v",
-                        vc,
                     ]
-                    if vc == "libx264":
-                        cmd.extend([
-                            "-pix_fmt", "yuv420p",
-                            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-                            "-preset", "veryfast",
-                            "-crf", "21",
-                            "-profile:v", "high",
-                            "-level", "4.1",
-                        ])
-                    cmd.extend(["-c:a", ac])
-                    if ac == "aac":
-                        cmd.extend(["-b:a", "192k"])
-                    elif ac == "libopus":
-                        cmd.extend(["-b:a", "128k"])
+                    if vc == "copy" and ac == "copy":
+                        cmd.extend(["-c", "copy"])
+                    else:
+                        cmd.extend(["-c:v", vc, "-c:a", ac])
+                        if ac == "aac":
+                            cmd.extend(["-b:a", "192k"])
+                        elif ac == "libopus":
+                            cmd.extend(["-b:a", "128k"])
                     if ext_out == "mp4":
                         cmd.extend(["-movflags", "+faststart"])
-                    cmd.extend(["-avoid_negative_ts", "make_zero", "-shortest", "-f", ext_out, out_file])
+                    cmd.extend(["-avoid_negative_ts", "make_zero", "-shortest", "-f", ffmpeg_fmt, out_file])
                     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
                     return proc.returncode, proc.stderr.strip(), out_file
 
                 rc, err_msg, part_with_ext = run_ffmpeg_mux(v_codec_arg, a_codec_arg, actual_ext)
-                # If stream-copy failed on an odd container/bitstream, retry with clean libx264 + aac transcode
-                if (rc != 0 or not os.path.exists(part_with_ext) or os.path.getsize(part_with_ext) == 0) and actual_ext == "mp4" and v_codec_arg == "copy":
+                # If MP4 audio stream-copy failed, keep -c:v copy and convert ONLY audio to AAC
+                if (rc != 0 or not os.path.exists(part_with_ext) or os.path.getsize(part_with_ext) == 0) and actual_ext == "mp4" and a_codec_arg == "copy":
                     remove_file_quietly(part_with_ext)
-                    rc, err_msg, part_with_ext = run_ffmpeg_mux("libx264", "aac", "mp4")
+                    rc, err_msg, part_with_ext = run_ffmpeg_mux("copy", "aac", "mp4")
+
+                # If container muxing still failed (e.g., non-MP4 bitstream), stream-copy both into .mkv with zero re-encoding
+                if (rc != 0 or not os.path.exists(part_with_ext) or os.path.getsize(part_with_ext) == 0) and actual_ext != "mkv":
+                    remove_file_quietly(part_with_ext)
+                    actual_ext = "mkv"
+                    rc, err_msg, part_with_ext = run_ffmpeg_mux("copy", "copy", "mkv")
 
                 if rc == 0 and os.path.exists(part_with_ext) and os.path.getsize(part_with_ext) > 0:
                     part_path = part_with_ext
@@ -1764,8 +1829,8 @@ def merge_media_to_faststart_file(
                         f"bestvideo{h_filter}+bestaudio/best"
                     )
 
-            actual_ext = "mp4"
-            ytdlp_out = f"{part_path}.mp4"
+            ytdlp_out_tmpl = f"{part_path}.%(ext)s"
+            target_merge_fmt = requested_ext if requested_ext in ("mp4", "webm", "mkv") else "mp4"
 
             proxy_attempts: list[Optional[str]] = (
                 get_youtube_proxy_candidates(max_tries=3, exclude_proxy=job.get("proxy_url"))
@@ -1775,8 +1840,14 @@ def merge_media_to_faststart_file(
             last_ytdlp_err: Optional[Exception] = None
             candidate_path = ""
             for attempt_idx, attempt_proxy in enumerate(proxy_attempts):
-                remove_file_quietly(ytdlp_out)
-                remove_file_quietly(f"{ytdlp_out}.mp4")
+                for ext_candidate in ("mp4", "webm", "mkv", "mp4.mp4"):
+                    remove_file_quietly(f"{part_path}.{ext_candidate}")
+
+                merger_args = (
+                    ["-c", "copy", "-movflags", "+faststart", "-avoid_negative_ts", "make_zero"]
+                    if target_merge_fmt == "mp4"
+                    else ["-c", "copy", "-avoid_negative_ts", "make_zero"]
+                )
                 ydl_opts: dict[str, Any] = {
                     "quiet": True,
                     "no_warnings": True,
@@ -1786,16 +1857,16 @@ def merge_media_to_faststart_file(
                     "http_chunk_size": 10485760,
                     "format": fmt_spec,
                     "format_sort": ["vcodec:h264", "acodec:aac", "ext:mp4:m4a"],
-                    "merge_output_format": "mp4",
+                    "merge_output_format": target_merge_fmt,
                     "ffmpeg_location": os.path.dirname(FFMPEG_PATH),
-                    "outtmpl": ytdlp_out,
+                    "outtmpl": ytdlp_out_tmpl,
                     "overwrites": True,
                     "http_headers": {
                         "User-Agent": DEFAULT_USER_AGENT,
                         "Accept-Language": "en-US,en;q=0.9",
                     },
                     "postprocessor_args": {
-                        "merger": ["-movflags", "+faststart", "-avoid_negative_ts", "make_zero"],
+                        "merger": merger_args,
                     },
                 }
                 if platform == "youtube":
@@ -1814,13 +1885,42 @@ def merge_media_to_faststart_file(
                 try:
                     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                         ydl.download([job["original_url"]])
-                    found = ytdlp_out if os.path.exists(ytdlp_out) else f"{ytdlp_out}.mp4"
-                    if os.path.exists(found) and os.path.getsize(found) > 0:
+                    found = next(
+                        (
+                            f"{part_path}.{ext_cand}"
+                            for ext_cand in (target_merge_fmt, "mp4", "webm", "mkv")
+                            if os.path.exists(f"{part_path}.{ext_cand}") and os.path.getsize(f"{part_path}.{ext_cand}") > 0
+                        ),
+                        "",
+                    )
+                    if found:
                         candidate_path = found
                         break
                     raise RuntimeError("FFmpeg merge completed without producing an output file.")
                 except Exception as exc:
                     last_ytdlp_err = exc
+                    # If strict MP4 container merge failed on VP9/AV1+Opus, retry with MKV (-c copy)
+                    if target_merge_fmt == "mp4":
+                        try:
+                            ydl_opts["merge_output_format"] = "mkv"
+                            ydl_opts["postprocessor_args"] = {
+                                "merger": ["-c", "copy", "-avoid_negative_ts", "make_zero"],
+                            }
+                            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                                ydl.download([job["original_url"]])
+                            found_mkv = next(
+                                (
+                                    f"{part_path}.{ext_cand}"
+                                    for ext_cand in ("mkv", "webm", "mp4")
+                                    if os.path.exists(f"{part_path}.{ext_cand}") and os.path.getsize(f"{part_path}.{ext_cand}") > 0
+                                ),
+                                "",
+                            )
+                            if found_mkv:
+                                candidate_path = found_mkv
+                                break
+                        except Exception as mkv_exc:
+                            last_ytdlp_err = mkv_exc
                     if attempt_proxy:
                         failed_proxies[attempt_proxy] = True
                     continue
@@ -1828,9 +1928,7 @@ def merge_media_to_faststart_file(
             if not candidate_path:
                 raise RuntimeError(str(last_ytdlp_err or "FFmpeg merge failed to produce output."))
 
-            if platform != "youtube" or height <= 1080:
-                candidate_path = ensure_universal_mp4(candidate_path, nonce)
-
+            candidate_path, actual_ext = ensure_mp4_compatible_output(candidate_path, nonce)
             part_path = candidate_path
 
         final_path = f"{base_output_path}.{actual_ext}"
@@ -1841,6 +1939,7 @@ def merge_media_to_faststart_file(
             part_path,
             f"{base_output_path}.{nonce}.part.mp4",
             f"{base_output_path}.{nonce}.part.webm",
+            f"{base_output_path}.{nonce}.part.mkv",
             f"{base_output_path}.{nonce}.part.mp4.mp4",
             v_tmp,
             a_tmp,
@@ -1886,6 +1985,638 @@ def is_retryable_youtube_error(message: str) -> bool:
         "ssl",
     )
     return any(marker in lower for marker in retry_markers)
+
+
+REDDIT_BOT_USER_AGENTS = (
+    "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+    "WhatsApp/2.23.20.0",
+    "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+)
+
+
+def _assert_safe_reddit_url(url_str: str) -> str:
+    parsed = urlparse(url_str)
+    if parsed.scheme.lower() not in ("http", "https"):
+        raise ValueError("Unsupported Reddit URL protocol.")
+    host = (parsed.hostname or "").lower()
+    if parsed.username or parsed.password or not is_allowed_reddit_host(host):
+        raise ValueError("Blocked non-Reddit redirect target.")
+    return url_str
+
+
+def _fetch_reddit_with_safe_redirects(
+    client: httpx.Client,
+    initial_url: str,
+    headers: dict[str, str],
+    max_hops: int = 5,
+) -> tuple[httpx.Response, str]:
+    current_url = _assert_safe_reddit_url(initial_url)
+    for hop in range(max_hops + 1):
+        resp = client.get(current_url, headers=headers, follow_redirects=False)
+        if 300 <= resp.status_code < 400:
+            loc = resp.headers.get("location")
+            resp.close()
+            if not loc or hop == max_hops:
+                return resp, current_url
+            next_url = str(httpx.URL(current_url).join(loc))
+            current_url = _assert_safe_reddit_url(next_url)
+            continue
+        return resp, current_url
+    raise ValueError("Too many Reddit redirects.")
+
+
+def _parse_iso_duration_sec(raw: Optional[str]) -> Optional[float]:
+    if not raw:
+        return None
+    m = re.match(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?$", raw.strip(), re.I)
+    if not m:
+        return None
+    total = int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60 + float(m.group(3) or 0)
+    return total if total > 0 else None
+
+
+def _snap_reddit_height(raw_h: int, raw_w: int, filename: str) -> int:
+    m = re.search(r"(?:CMAF|DASH)_(\d+)", filename, re.I)
+    if m:
+        num = int(m.group(1))
+        if 100 <= num <= 2160:
+            return num
+    short = min(raw_w, raw_h) if raw_w > 0 and raw_h > 0 else raw_h
+    for std in (2160, 1440, 1080, 720, 540, 480, 360, 270, 240, 220, 144):
+        if abs(short - std) <= 16:
+            return std
+    return short if short > 0 else raw_h
+
+
+def extract_reddit_fallback_sync(url_str: str, proxy_url: Optional[str] = None) -> dict[str, Any]:
+    import html as html_mod
+    import xml.etree.ElementTree as ET
+
+    normalized = re.sub(
+        r"^(https?://(?:www\.|old\.|new\.|m\.)?)(?:rxddit|vxreddit|ddreddit)\.com",
+        r"\1reddit.com",
+        url_str.strip(),
+        flags=re.I,
+    )
+    parsed = urlparse(_assert_safe_reddit_url(normalized))
+    host = (parsed.hostname or "").lower()
+
+    post_id: Optional[str] = None
+    subreddit_hint: Optional[str] = None
+    direct_media_id: Optional[str] = None
+
+    timeout = httpx.Timeout(connect=6.0, read=10.0, write=10.0, pool=6.0)
+    with httpx.Client(proxy=proxy_url, timeout=timeout) as client:
+        if host == "v.redd.it":
+            segs = [s for s in parsed.path.split("/") if s]
+            if segs:
+                direct_media_id = segs[0]
+                for ua in REDDIT_BOT_USER_AGENTS:
+                    try:
+                        resp, final_url = _fetch_reddit_with_safe_redirects(
+                            client,
+                            f"https://v.redd.it/{direct_media_id}",
+                            {"User-Agent": ua, "Cookie": "over18=1"},
+                        )
+                        resp.close()
+                        cm = re.search(r"/(?:r|user|u)/([^/]+)/comments/([a-z0-9]+)", final_url, re.I)
+                        if cm:
+                            subreddit_hint, post_id = cm.group(1), cm.group(2)
+                            break
+                        cm2 = re.search(r"/comments/([a-z0-9]+)", final_url, re.I)
+                        if cm2:
+                            post_id = cm2.group(1)
+                            break
+                    except Exception:
+                        continue
+        elif _is_allowed_host_or_subdomain(host, "redd.it") and host != "v.redd.it":
+            segs = [s for s in parsed.path.split("/") if s]
+            if segs and re.match(r"^[a-z0-9]+$", segs[0], re.I):
+                post_id = segs[0]
+        else:
+            m_sub = re.search(r"/r/([^/]+)/comments/([a-z0-9]+)", parsed.path, re.I)
+            if m_sub:
+                subreddit_hint, post_id = m_sub.group(1), m_sub.group(2)
+            else:
+                m_c = re.search(r"/comments/([a-z0-9]+)", parsed.path, re.I)
+                if m_c:
+                    post_id = m_c.group(1)
+
+        if not post_id and "/s/" in parsed.path:
+            for ua in (*REDDIT_BOT_USER_AGENTS, DEFAULT_USER_AGENT):
+                for try_host in ("old.reddit.com", "www.reddit.com", "embed.reddit.com"):
+                    try:
+                        q = f"?{parsed.query}" if parsed.query else ""
+                        cand = f"https://{try_host}{parsed.path}{q}"
+                        resp, final_url = _fetch_reddit_with_safe_redirects(
+                            client,
+                            cand,
+                            {"User-Agent": ua, "Accept": "text/html,*/*;q=0.8", "Cookie": "over18=1"},
+                        )
+                        m_sub = re.search(r"/r/([^/]+)/comments/([a-z0-9]+)", final_url, re.I)
+                        if m_sub:
+                            subreddit_hint, post_id = m_sub.group(1), m_sub.group(2)
+                            resp.close()
+                            break
+                        m_c = re.search(r"/comments/([a-z0-9]+)", final_url, re.I)
+                        if m_c:
+                            post_id = m_c.group(1)
+                            resp.close()
+                            break
+                        if resp.status_code == 200:
+                            body_text = resp.text
+                            hm = re.search(
+                                r"https?://(?:www|old)\.reddit\.com/r/([^/'\"&\s]+)/comments/([a-z0-9]+)",
+                                body_text,
+                                re.I,
+                            )
+                            if hm:
+                                subreddit_hint, post_id = hm.group(1), hm.group(2)
+                                break
+                            hm2 = re.search(r"/comments/([a-z0-9]+)", body_text, re.I)
+                            if hm2:
+                                post_id = hm2.group(1)
+                                break
+                        resp.close()
+                    except Exception:
+                        continue
+                if post_id:
+                    break
+
+        if not post_id and not direct_media_id:
+            raise ValueError("Unable to locate the Reddit post ID. Please paste a valid Reddit video post URL.")
+
+        post_data: Optional[dict[str, Any]] = None
+        embed_media_id: Optional[str] = None
+        embed_title: Optional[str] = None
+        embed_thumb: Optional[str] = None
+        embed_sub: Optional[str] = None
+
+        if post_id:
+            paths = (
+                [f"/r/{subreddit_hint}/comments/{post_id}/.json?raw_json=1", f"/comments/{post_id}.json?raw_json=1"]
+                if subreddit_hint
+                else [f"/comments/{post_id}.json?raw_json=1"]
+            )
+            for ua in REDDIT_BOT_USER_AGENTS:
+                for try_host in ("old.reddit.com", "www.reddit.com"):
+                    for p in paths:
+                        try:
+                            resp, _ = _fetch_reddit_with_safe_redirects(
+                                client,
+                                f"https://{try_host}{p}",
+                                {"User-Agent": ua, "Accept": "application/json", "Cookie": "over18=1"},
+                            )
+                            if resp.status_code == 200:
+                                j = resp.json()
+                                if isinstance(j, list) and j:
+                                    children = ((j[0].get("data") or {}).get("children") or [])
+                                    if children:
+                                        child = children[0].get("data")
+                                        if isinstance(child, dict):
+                                            cross = child.get("crosspost_parent_list")
+                                            post_data = cross[0] if isinstance(cross, list) and cross else child
+                                            break
+                        except Exception:
+                            continue
+                    if post_data:
+                        break
+                if post_data:
+                    break
+
+            if not post_data:
+                try:
+                    ares = client.get(
+                        f"https://arctic-shift.photon-reddit.com/api/posts/ids?ids={quote(post_id)}",
+                        headers={"User-Agent": DEFAULT_USER_AGENT, "Accept": "application/json"},
+                    )
+                    if ares.status_code == 200:
+                        items = (ares.json() or {}).get("data") or []
+                        if items and isinstance(items[0], dict):
+                            cross = items[0].get("crosspost_parent_list")
+                            post_data = cross[0] if isinstance(cross, list) and cross else items[0]
+                except Exception:
+                    pass
+
+            known_sub = (
+                subreddit_hint
+                or (post_data.get("subreddit") if post_data else None)
+                or ((post_data.get("subreddit_name_prefixed") or "").replace("r/", "", 1) if post_data else None)
+            )
+            existing_rv = (
+                (post_data.get("secure_media") or {}).get("reddit_video")
+                or (post_data.get("media") or {}).get("reddit_video")
+                or ((post_data.get("preview") or {}).get("reddit_video_preview"))
+            ) if post_data else None
+
+            if known_sub and (not existing_rv or not existing_rv.get("fallback_url") or not post_data):
+                try:
+                    eres = client.get(
+                        f"https://embed.reddit.com/r/{quote(known_sub)}/comments/{quote(post_id)}/",
+                        headers={"User-Agent": DEFAULT_USER_AGENT},
+                    )
+                    if eres.status_code == 200:
+                        eh = eres.text
+                        em = re.search(r"https://v\.redd\.it/([a-z0-9]+)", eh, re.I)
+                        if em:
+                            embed_media_id = em.group(1)
+                        tm = re.search(r'id="embed-title"[\s\S]*?<h1[^>]*>([\s\S]*?)</h1>', eh, re.I) or re.search(
+                            r"<h1[^>]*>([\s\S]*?)</h1>", eh, re.I
+                        )
+                        if tm:
+                            embed_title = html_mod.unescape(re.sub(r"<[^>]+>", "", tm.group(1))).strip()
+                        pm = re.search(r'<shreddit-player[^>]*\bposter="([^"]+)"', eh, re.I)
+                        if pm:
+                            embed_thumb = html_mod.unescape(pm.group(1))
+                        embed_sub = known_sub
+                except Exception:
+                    pass
+
+        reddit_video = (
+            (post_data.get("secure_media") or {}).get("reddit_video")
+            or (post_data.get("media") or {}).get("reddit_video")
+            or ((post_data.get("preview") or {}).get("reddit_video_preview"))
+        ) if post_data else {}
+        if not isinstance(reddit_video, dict):
+            reddit_video = {}
+
+        media_id = None
+        for candidate_url in (
+            reddit_video.get("fallback_url"),
+            post_data.get("url") if post_data else None,
+            post_data.get("url_overridden_by_dest") if post_data else None,
+        ):
+            if isinstance(candidate_url, str):
+                mm = re.search(r"https?://v\.redd\.it/([a-z0-9]+)", candidate_url, re.I)
+                if mm:
+                    media_id = mm.group(1)
+                    break
+        media_id = media_id or embed_media_id or direct_media_id
+
+        if not media_id:
+            if not post_data and not embed_title:
+                raise ValueError("Reddit post was not found or may have been deleted.")
+            raise ValueError("No downloadable video stream was found in this Reddit post.")
+
+        base_media = f"https://v.redd.it/{media_id}"
+        video_streams: list[dict[str, Any]] = []
+        audio_streams: list[dict[str, Any]] = []
+        dur_seconds = reddit_video.get("duration")
+
+        try:
+            mpd_res = client.get(
+                f"{base_media}/DASHPlaylist.mpd",
+                headers={"User-Agent": DEFAULT_USER_AGENT, "Referer": "https://www.reddit.com/"},
+            )
+            if mpd_res.status_code == 200 and "<MPD" in mpd_res.text:
+                root = ET.fromstring(mpd_res.text)
+                if not dur_seconds:
+                    dur_seconds = _parse_iso_duration_sec(root.attrib.get("mediaPresentationDuration"))
+                ns = {"mpd": "urn:mpeg:dash:schema:mpd:2011"}
+                for aset in root.findall(".//mpd:AdaptationSet", ns):
+                    ctype = (aset.attrib.get("contentType") or "").lower()
+                    for rep in aset.findall("mpd:Representation", ns):
+                        bu = rep.find("mpd:BaseURL", ns)
+                        if bu is None or not bu.text:
+                            continue
+                        rel = bu.text.strip()
+                        if not rel or rel.startswith(("http://", "https://")) or ".." in rel:
+                            continue
+                        bw = int(rep.attrib.get("bandwidth") or 0)
+                        codecs = rep.attrib.get("codecs") or ""
+                        raw_h = int(rep.attrib.get("height") or 0)
+                        raw_w = int(rep.attrib.get("width") or 0)
+                        full_u = f"{base_media}/{rel.lstrip('/')}"
+                        est_sz = int((bw * float(dur_seconds)) / 8) if dur_seconds and bw > 0 else None
+                        if ctype == "audio" or (ctype != "video" and "audio" in rel.lower()):
+                            audio_streams.append(
+                                {
+                                    "format_id": rel,
+                                    "url": full_u,
+                                    "ext": "m4a",
+                                    "vcodec": "none",
+                                    "acodec": codecs or "mp4a.40.2",
+                                    "abr": bw / 1000.0 if bw else 128.0,
+                                    "filesize": est_sz,
+                                    "http_headers": {"Referer": "https://www.reddit.com/"},
+                                }
+                            )
+                        elif ctype == "video" or raw_h > 0:
+                            snapped = _snap_reddit_height(raw_h, raw_w, rel)
+                            video_streams.append(
+                                {
+                                    "format_id": rel,
+                                    "url": full_u,
+                                    "ext": "mp4",
+                                    "width": raw_w or None,
+                                    "height": snapped,
+                                    "vcodec": codecs or "avc1",
+                                    "acodec": "none",
+                                    "tbr": bw / 1000.0 if bw else 0.0,
+                                    "filesize": est_sz,
+                                    "http_headers": {"Referer": "https://www.reddit.com/"},
+                                }
+                            )
+        except Exception:
+            pass
+
+        if not video_streams:
+            for h in (1080, 720, 480, 360, 240):
+                for prefix in ("CMAF", "DASH"):
+                    cand_u = f"{base_media}/{prefix}_{h}.mp4?source=fallback"
+                    try:
+                        hres = client.head(
+                            cand_u,
+                            headers={"User-Agent": DEFAULT_USER_AGENT, "Referer": "https://www.reddit.com/"},
+                        )
+                        if hres.status_code < 400:
+                            clen = hres.headers.get("content-length")
+                            video_streams.append(
+                                {
+                                    "format_id": f"{prefix}_{h}",
+                                    "url": cand_u,
+                                    "ext": "mp4",
+                                    "height": h,
+                                    "vcodec": "avc1",
+                                    "acodec": "none",
+                                    "filesize": int(clen) if clen and clen.isdigit() else None,
+                                    "http_headers": {"Referer": "https://www.reddit.com/"},
+                                }
+                            )
+                            break
+                    except Exception:
+                        continue
+            if not reddit_video.get("is_gif") and not audio_streams:
+                for suffix in ("CMAF_AUDIO_128.mp4", "CMAF_AUDIO_64.mp4", "DASH_AUDIO_128.mp4", "DASH_AUDIO_64.mp4", "DASH_audio.mp4"):
+                    aud_u = f"{base_media}/{suffix}"
+                    try:
+                        ares = client.head(
+                            aud_u,
+                            headers={"User-Agent": DEFAULT_USER_AGENT, "Referer": "https://www.reddit.com/"},
+                        )
+                        if ares.status_code < 400:
+                            clen = ares.headers.get("content-length")
+                            audio_streams.append(
+                                {
+                                    "format_id": suffix,
+                                    "url": aud_u,
+                                    "ext": "m4a",
+                                    "vcodec": "none",
+                                    "acodec": "mp4a.40.2",
+                                    "abr": 128.0 if "128" in suffix else 64.0,
+                                    "filesize": int(clen) if clen and clen.isdigit() else None,
+                                    "http_headers": {"Referer": "https://www.reddit.com/"},
+                                }
+                            )
+                            break
+                    except Exception:
+                        continue
+
+        if not video_streams:
+            raise ValueError("No downloadable video stream was found in this Reddit post.")
+
+        video_streams.sort(key=lambda s: (int(s.get("height") or 0), float(s.get("tbr") or 0.0)), reverse=True)
+        audio_streams.sort(key=lambda s: float(s.get("abr") or 0.0), reverse=True)
+        best_audio = None if reddit_video.get("is_gif") else (audio_streams[0] if audio_streams else None)
+
+        title = re.sub(
+            r"\s+",
+            " ",
+            (post_data.get("title") if post_data else None) or embed_title or "Reddit Video",
+        ).strip()[:160]
+        sub_prefix = (
+            (post_data.get("subreddit_name_prefixed") if post_data else None)
+            or (f"r/{embed_sub}" if embed_sub else (f"r/{subreddit_hint}" if subreddit_hint else ""))
+        )
+        raw_author = post_data.get("author") if post_data else None
+        author = f"u/{raw_author}{' • ' + sub_prefix if sub_prefix else ''}" if raw_author else (sub_prefix or "Reddit User")
+        raw_thumb = (
+            (((post_data.get("preview") or {}).get("images") or [{}])[0].get("source") or {}).get("url")
+            if post_data
+            else None
+        ) or embed_thumb or (post_data.get("thumbnail") if post_data and str(post_data.get("thumbnail") or "").startswith("http") else "")
+        thumbnail = html_mod.unescape(raw_thumb) if raw_thumb else ""
+        duration = format_duration(dur_seconds)
+        score = post_data.get("score") if post_data else None
+        views = f"{int(score):,} upvotes" if isinstance(score, (int, float)) and score > 0 else "Public Video"
+
+        seen_h: set[int] = set()
+        dedup_videos: list[dict[str, Any]] = []
+        for vs in video_streams:
+            vh = int(vs.get("height") or 0)
+            if vh > 0 and vh in seen_h:
+                continue
+            if vh > 0:
+                seen_h.add(vh)
+            dedup_videos.append(vs)
+
+        quality_list: list[dict[str, Any]] = []
+        resolved_entries: list[dict[str, Any]] = []
+
+        for idx, vfmt in enumerate(dedup_videos[:6]):
+            h = int(vfmt.get("height") or 720)
+            q_label = f"{h}p Full HD" if h >= 1080 else (f"{h}p HD" if h >= 720 else (f"{h}p SD" if h >= 480 else f"{h}p"))
+            q_id = f"{h}p" if h > 0 else f"sd_{idx}"
+            v_bytes = vfmt.get("filesize") or 0
+            a_bytes = (best_audio.get("filesize") or 0) if best_audio else 0
+            size_str = format_filesize(v_bytes + a_bytes if v_bytes and a_bytes else v_bytes)
+
+            if best_audio and FFMPEG_PATH and not PREFER_CLIENT_MERGE:
+                token = register_merge_job(
+                    original_url=url_str,
+                    title=title,
+                    height=h,
+                    platform="reddit",
+                    video_fmt=vfmt,
+                    audio_fmt=best_audio,
+                    out_ext="mp4",
+                    info_headers={"Referer": "https://www.reddit.com/"},
+                )
+                dl_u = f"/api/merge?token={token}&dl=1"
+                p_tok = register_proxy_job(
+                    media_url=vfmt["url"],
+                    title=title,
+                    ext="mp4",
+                    suffix=f"{h}p_preview",
+                    proxy_url=None,
+                    referer="https://www.reddit.com/",
+                    http_headers=vfmt.get("http_headers"),
+                    original_url=url_str,
+                    platform="reddit",
+                )
+                prev_u = f"/api/proxy?token={p_tok}&dl=0"
+                q_item = {
+                    "id": q_id,
+                    "quality": q_label,
+                    "label": q_label,
+                    "sublabel": f"{size_str or 'HD Video + Audio'} • Video + Audio",
+                    "url": prev_u,
+                    "downloadUrl": dl_u,
+                    "qualityLabel": q_label,
+                    "format": "MP4",
+                    "badge": q_label,
+                    "requiresClientMerge": False,
+                }
+                resolved_entries.append({"label": q_label, "url": prev_u, "downloadUrl": dl_u, "size": size_str, "requiresClientMerge": False})
+            elif best_audio:
+                v_tok = register_proxy_job(
+                    media_url=vfmt["url"],
+                    title=title,
+                    ext="mp4",
+                    suffix=f"{h}p_video",
+                    proxy_url=None,
+                    referer="https://www.reddit.com/",
+                    http_headers=vfmt.get("http_headers"),
+                    original_url=url_str,
+                    platform="reddit",
+                )
+                a_tok = register_proxy_job(
+                    media_url=best_audio["url"],
+                    title=title,
+                    ext="m4a",
+                    suffix="audio",
+                    proxy_url=None,
+                    referer="https://www.reddit.com/",
+                    http_headers=best_audio.get("http_headers"),
+                    original_url=url_str,
+                    platform="reddit",
+                    is_audio=True,
+                )
+                v_u = f"/api/proxy?token={v_tok}&dl=0"
+                a_u = f"/api/proxy?token={a_tok}&dl=0"
+                q_item = {
+                    "id": q_id,
+                    "quality": q_label,
+                    "label": q_label,
+                    "sublabel": f"{size_str or 'HD Video + Audio'} • Video + Audio",
+                    "url": v_u,
+                    "downloadUrl": v_u,
+                    "qualityLabel": q_label,
+                    "format": "MP4",
+                    "badge": q_label,
+                    "requiresClientMerge": True,
+                    "videoUrl": v_u,
+                    "audioUrl": a_u,
+                    "videoProxyUrl": v_u,
+                    "audioProxyUrl": a_u,
+                    "vcodec": vfmt.get("vcodec") or "avc1",
+                    "acodec": best_audio.get("acodec") or "mp4a",
+                    "videoExt": "mp4",
+                    "audioExt": "m4a",
+                }
+                resolved_entries.append({**q_item, "size": size_str})
+            else:
+                p_tok = register_proxy_job(
+                    media_url=vfmt["url"],
+                    title=title,
+                    ext="mp4",
+                    suffix=f"{h}p",
+                    proxy_url=None,
+                    referer="https://www.reddit.com/",
+                    http_headers=vfmt.get("http_headers"),
+                    original_url=url_str,
+                    platform="reddit",
+                )
+                prev_u = f"/api/proxy?token={p_tok}&dl=0"
+                dl_u = f"/api/proxy?token={p_tok}&dl=1"
+                q_item = {
+                    "id": q_id,
+                    "quality": q_label,
+                    "label": q_label,
+                    "sublabel": f"{size_str or 'Direct MP4'} • Direct MP4",
+                    "url": prev_u,
+                    "downloadUrl": dl_u,
+                    "qualityLabel": q_label,
+                    "format": "MP4",
+                    "badge": q_label,
+                    "requiresClientMerge": False,
+                }
+                resolved_entries.append({"label": q_label, "url": prev_u, "downloadUrl": dl_u, "size": size_str, "requiresClientMerge": False})
+
+            quality_list.append(q_item)
+
+        audio_prev_u: Optional[str] = None
+        audio_dl_u: Optional[str] = None
+        if best_audio:
+            a_tok = register_proxy_job(
+                media_url=best_audio["url"],
+                title=title,
+                ext="m4a",
+                suffix="audio",
+                proxy_url=None,
+                referer="https://www.reddit.com/",
+                http_headers=best_audio.get("http_headers"),
+                original_url=url_str,
+                platform="reddit",
+                is_audio=True,
+            )
+            audio_prev_u = f"/api/proxy?token={a_tok}&dl=0"
+            audio_dl_u = f"/api/proxy?token={a_tok}&dl=1"
+            a_size = format_filesize(best_audio.get("filesize")) or "Direct Audio"
+            quality_list.append(
+                {
+                    "id": "audio",
+                    "quality": "Audio",
+                    "label": "M4A - Audio Only",
+                    "sublabel": f"{a_size} • High Quality Audio",
+                    "url": audio_prev_u,
+                    "downloadUrl": audio_dl_u,
+                    "qualityLabel": "M4A Audio Only",
+                    "format": "M4A",
+                    "badge": "AUDIO",
+                    "requiresClientMerge": False,
+                }
+            )
+
+        hd_e = resolved_entries[0]
+        sd_e = resolved_entries[1] if len(resolved_entries) > 1 else None
+        qualities: dict[str, Any] = {
+            "hd": {
+                "quality": hd_e.get("qualityLabel") or hd_e.get("label") or "HD",
+                "url": hd_e["url"],
+                "downloadUrl": hd_e["downloadUrl"],
+                "size": hd_e.get("size") or "HD",
+                "format": "MP4",
+                "requiresClientMerge": bool(hd_e.get("requiresClientMerge")),
+                **({k: hd_e[k] for k in ("videoUrl", "audioUrl", "videoProxyUrl", "audioProxyUrl", "vcodec", "acodec", "videoExt", "audioExt") if k in hd_e}),
+            }
+        }
+        if sd_e:
+            qualities["sd"] = {
+                "quality": sd_e.get("qualityLabel") or sd_e.get("label") or "SD",
+                "url": sd_e["url"],
+                "downloadUrl": sd_e["downloadUrl"],
+                "size": sd_e.get("size") or "SD",
+                "format": "MP4",
+                "requiresClientMerge": bool(sd_e.get("requiresClientMerge")),
+                **({k: sd_e[k] for k in ("videoUrl", "audioUrl", "videoProxyUrl", "audioProxyUrl", "vcodec", "acodec", "videoExt", "audioExt") if k in sd_e}),
+            }
+        if audio_prev_u and audio_dl_u:
+            qualities["audio"] = {
+                "quality": "M4A Audio",
+                "url": audio_prev_u,
+                "downloadUrl": audio_dl_u,
+                "size": format_filesize(best_audio.get("filesize")) if best_audio else "Audio Track",
+                "format": "M4A",
+                "requiresClientMerge": False,
+            }
+
+        return {
+            "id": f"reddit_{post_id or media_id}",
+            "originalUrl": url_str,
+            "title": title,
+            "author": author,
+            "views": views,
+            "duration": duration,
+            "thumbnail": thumbnail,
+            "platform": "Reddit",
+            "isSingleQuality": False,
+            "previewUrl": hd_e["url"],
+            "bestVideoUrl": hd_e.get("videoUrl") or hd_e["downloadUrl"],
+            "bestAudioUrl": audio_dl_u,
+            "qualityList": quality_list,
+            "qualities": qualities,
+        }
 
 
 @app.post("/api/extract", dependencies=[Depends(verify_api_key)])
@@ -1937,7 +2668,13 @@ async def extract_video(request: Request, payload: ExtractRequest):
                     if payload.proxyUrl and payload.proxyUrl.strip()
                     else None
                 )
-                data = await asyncio.to_thread(extract_with_ytdlp, url_str, platform, explicit_proxy or None)
+                if platform == "reddit":
+                    try:
+                        data = await asyncio.to_thread(extract_with_ytdlp, url_str, platform, explicit_proxy or None)
+                    except Exception:
+                        data = await asyncio.to_thread(extract_reddit_fallback_sync, url_str, explicit_proxy or None)
+                else:
+                    data = await asyncio.to_thread(extract_with_ytdlp, url_str, platform, explicit_proxy or None)
 
             extract_cache[cache_key] = data
             return {"success": True, "cached": False, "data": data}
@@ -2042,6 +2779,7 @@ async def ensure_merge_job_ready(job_id: str, job: dict[str, Any]) -> tuple[str,
         except subprocess.TimeoutExpired as exc:
             remove_file_quietly(f"{base_output_path}.mp4")
             remove_file_quietly(f"{base_output_path}.webm")
+            remove_file_quietly(f"{base_output_path}.mkv")
             raise HTTPException(
                 status_code=504,
                 detail="FFmpeg merge timed out while processing the video. Please try again.",
@@ -2049,6 +2787,7 @@ async def ensure_merge_job_ready(job_id: str, job: dict[str, Any]) -> tuple[str,
         except Exception as exc:
             remove_file_quietly(f"{base_output_path}.mp4")
             remove_file_quietly(f"{base_output_path}.webm")
+            remove_file_quietly(f"{base_output_path}.mkv")
             raise HTTPException(
                 status_code=502,
                 detail=f"Failed to prepare video download: {str(exc)}",
@@ -2125,9 +2864,13 @@ async def download_merged_video(
         )
 
     out_ext = (job.get("ready_ext") or job.get("out_ext") or "mp4").lower()
-    if out_ext not in ("mp4", "webm"):
+    if out_ext not in ("mp4", "webm", "mkv"):
         out_ext = "mp4"
-    media_type = "video/webm" if out_ext == "webm" else "video/mp4"
+    media_type = (
+        "video/webm"
+        if out_ext == "webm"
+        else ("video/x-matroska" if out_ext == "mkv" else "video/mp4")
+    )
 
     height = int(job.get("height") or 0)
     suffix = f"{height}p" if height > 0 else "HD"
@@ -2148,7 +2891,11 @@ async def download_merged_video(
     except HTTPException as exc:
         return make_browser_or_api_error(request, exc.status_code, str(exc.detail), dl)
 
-    actual_media_type = "video/webm" if actual_ext == "webm" else "video/mp4"
+    actual_media_type = (
+        "video/webm"
+        if actual_ext == "webm"
+        else ("video/x-matroska" if actual_ext == "mkv" else "video/mp4")
+    )
     actual_filename = sanitize_filename(job.get("title") or "SaveVibe_Video", suffix, actual_ext)
     return FileResponse(
         path=final_output_path,
@@ -2483,7 +3230,15 @@ async def proxy_media_stream(
         )
 
     ext = (job.get("ext") or "mp4").lower()
-    default_mime = "audio/mp4" if ext == "m4a" else ("video/webm" if ext == "webm" else "video/mp4")
+    default_mime = (
+        "audio/mp4"
+        if ext == "m4a"
+        else (
+            "video/webm"
+            if ext == "webm"
+            else ("video/x-matroska" if ext == "mkv" else "video/mp4")
+        )
+    )
     content_type = upstream.headers.get("content-type") or default_mime
     if "octet-stream" in content_type.lower():
         content_type = default_mime

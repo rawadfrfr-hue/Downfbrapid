@@ -1028,6 +1028,16 @@
       "userAgent": "",
       "statusNote": "",
       "updatedAt": "2026-11-24T03:11:45.840Z"
+    },
+    {
+      "platform": "reddit",
+      "isEnabled": true,
+      "cookies": "",
+      "hasCookies": false,
+      "proxyUrl": "",
+      "userAgent": "",
+      "statusNote": "",
+      "updatedAt": "2026-12-09T14:25:25.366Z"
     }
   ],
   "globalSettings": {
@@ -1041,5 +1051,226 @@
     "maintenanceMessage": "Save Vibe is currently undergoing scheduled maintenance for faster downloads. Please check back in a few minutes.",
     "updatedAt": "2026-11-24T03:11:45.840Z"
   },
-  "downloadLogs": []
+  "downloadLogs": [
+    {
+      "id": "log-1796826516755-fy551",
+      "platform": "reddit",
+      "videoUrl": "https://www.reddit.com/r/AskReddit/comments/1abc123/",
+      "status": "FAILED",
+      "errorMessage": "No downloadable video stream was found in this Reddit post.",
+      "errorCode": "HTTP_404",
+      "quality": null,
+      "locale": "en",
+      "createdAt": "2026-12-09T14:28:36.755Z"
+    },
+    {
+      "id": "log-1796826511906-1hi3l",
+      "platform": "reddit",
+      "videoUrl": "https://rxddit.com/r/Unexpected/comments/1ygoqan/the_road_after_the_rain/",
+      "status": "SUCCESS",
+      "errorMessage": null,
+      "errorCode": null,
+      "quality": "HD",
+      "locale": "en",
+      "createdAt": "2026-12-09T14:28:31.906Z"
+    },
+    {
+      "id": "log-1796826511137-yo0nx",
+      "platform": "reddit",
+      "videoUrl": "https://v.redd.it/wzfywhlp0j6i1",
+      "status": "SUCCESS",
+      "errorMessage": null,
+      "errorCode": null,
+      "quality": "HD",
+      "locale": "en",
+      "createdAt": "2026-12-09T14:28:31.137Z"
+    },
+    {
+      "id": "log-1796826509557-384nr",
+      "platform": "reddit",
+      "videoUrl": "https://redd.it/1ygoqan",
+      "status": "SUCCESS",
+      "errorMessage": null,
+      "errorCode": null,
+      "quality": "HD",
+      "locale": "en",
+      "createdAt": "2026-12-09T14:28:29.557Z"
+    },
+    {
+      "id": "log-1796826508704-jva7n",
+      "platform": "reddit",
+      "videoUrl": "https://old.reddit.com/r/Unexpected/comments/os7f28/",
+      "status": "SUCCESS",
+      "errorMessage": null,
+      "errorCode": null,
+      "quality": "HD",
+      "locale": "en",
+      "createdAt": "2026-12-09T14:28:28.704Z"
+    },
+    {
+      "id": "log-1796826505507-a1tph",
+      "platform": "reddit",
+      "videoUrl": "https://www.reddit.com/r/Unexpected/comments/1ygqsk4/this_birds_simple_hack_outsmarted_the_alpha/",
+      "status": "SUCCESS",
+      "errorMessage": null,
+      "errorCode": null,
+      "quality": "HD",
+      "locale": "en",
+      "createdAt": "2026-12-09T14:28:25.507Z"
+    },
+    {
+      "id": "log-1796826503843-i8mbn",
+      "platform": "reddit",
+      "videoUrl": "https://www.reddit.com/r/Unexpected/comments/1ygoqan/the_road_after_the_rain/",
+      "status": "SUCCESS",
+      "errorMessage": null,
+      "errorCode": null,
+      "quality": "HD",
+      "locale": "en",
+      "createdAt": "2026-12-09T14:28:23.843Z"
+    },
+    {
+      "id": "log-1796826472133-sgb8o",
+      "platform": "reddit",
+      "videoUrl": "https://www.reddit.com/r/AskReddit/comments/1ygoqan/",
+      "status": "FAILED",
+      "errorMessage": "Unable to extract a direct download link for this video. Please verify the link is public.",
+      "errorCode": "HTTP_404",
+      "quality": null,
+      "locale": "en",
+      "createdAt": "2026-12-09T14:27:52.133Z"
+    },
+    {
+      "id": "log-1796826471845-bme55",
+      "platform": "reddit",
+      "videoUrl": "https://rxddit.com/r/Unexpected/comments/1ygoqan/the_road_after_the_rain/",
+      "status": "FAILED",
+      "errorMessage": "Unable to extract a direct download link for this video. Please verify the link is public.",
+      "errorCode": "HTTP_404",
+      "quality": null,
+      "locale": "en",
+      "createdAt": "2026-12-09T14:27:51.845Z"
+    },
+    {
+      "id": "log-1796826471601-w74hu",
+      "platform": "reddit",
+      "videoUrl": "https://v.redd.it/wzfywhlp0j6i1",
+      "status": "FAILED",
+      "errorMessage": "Unable to extract a direct download link for this video. Please verify the link is public.",
+      "errorCode": "HTTP_404",
+      "quality": null,
+      "locale": "en",
+      "createdAt": "2026-12-09T14:27:51.601Z"
+    },
+    {
+      "id": "log-1796826471350-gc1g5",
+      "platform": "reddit",
+      "videoUrl": "https://redd.it/1ygoqan",
+      "status": "FAILED",
+      "errorMessage": "Unable to extract a direct download link for this video. Please verify the link is public.",
+      "errorCode": "HTTP_404",
+      "quality": null,
+      "locale": "en",
+      "createdAt": "2026-12-09T14:27:51.350Z"
+    },
+    {
+      "id": "log-1796826471089-hv7p0",
+      "platform": "reddit",
+      "videoUrl": "https://old.reddit.com/r/Unexpected/comments/os7f28/",
+      "status": "FAILED",
+      "errorMessage": "Unable to extract a direct download link for this video. Please verify the link is public.",
+      "errorCode": "HTTP_404",
+      "quality": null,
+      "locale": "en",
+      "createdAt": "2026-12-09T14:27:51.089Z"
+    },
+    {
+      "id": "log-1796826470462-p94lu",
+      "platform": "reddit",
+      "videoUrl": "https://www.reddit.com/r/Unexpected/comments/1ygqsk4/this_birds_simple_hack_outsmarted_the_alpha/",
+      "status": "FAILED",
+      "errorMessage": "Unable to extract a direct download link for this video. Please verify the link is public.",
+      "errorCode": "HTTP_404",
+      "quality": null,
+      "locale": "en",
+      "createdAt": "2026-12-09T14:27:50.462Z"
+    },
+    {
+      "id": "log-1796826470210-ryndg",
+      "platform": "reddit",
+      "videoUrl": "https://www.reddit.com/r/Unexpected/comments/1ygoqan/the_road_after_the_rain/",
+      "status": "FAILED",
+      "errorMessage": "Unable to extract a direct download link for this video. Please verify the link is public.",
+      "errorCode": "HTTP_404",
+      "quality": null,
+      "locale": "en",
+      "createdAt": "2026-12-09T14:27:50.210Z"
+    },
+    {
+      "id": "log-1796826326666-qz7bb",
+      "platform": "reddit",
+      "videoUrl": "https://rxddit.com/r/Unexpected/comments/1ygoqan/the_road_after_the_rain/",
+      "status": "FAILED",
+      "errorMessage": "Unable to extract a direct download link for this video. Please verify the link is public.",
+      "errorCode": "HTTP_404",
+      "quality": null,
+      "locale": "en",
+      "createdAt": "2026-12-09T14:25:26.666Z"
+    },
+    {
+      "id": "log-1796826326413-gm9pw",
+      "platform": "reddit",
+      "videoUrl": "https://v.redd.it/wzfywhlp0j6i1",
+      "status": "FAILED",
+      "errorMessage": "Unable to extract a direct download link for this video. Please verify the link is public.",
+      "errorCode": "HTTP_404",
+      "quality": null,
+      "locale": "en",
+      "createdAt": "2026-12-09T14:25:26.413Z"
+    },
+    {
+      "id": "log-1796826326148-934gk",
+      "platform": "reddit",
+      "videoUrl": "https://redd.it/1ygoqan",
+      "status": "FAILED",
+      "errorMessage": "Unable to extract a direct download link for this video. Please verify the link is public.",
+      "errorCode": "HTTP_404",
+      "quality": null,
+      "locale": "en",
+      "createdAt": "2026-12-09T14:25:26.148Z"
+    },
+    {
+      "id": "log-1796826325895-81qev",
+      "platform": "reddit",
+      "videoUrl": "https://old.reddit.com/r/Unexpected/comments/os7f28/",
+      "status": "FAILED",
+      "errorMessage": "Unable to extract a direct download link for this video. Please verify the link is public.",
+      "errorCode": "HTTP_404",
+      "quality": null,
+      "locale": "en",
+      "createdAt": "2026-12-09T14:25:25.895Z"
+    },
+    {
+      "id": "log-1796826325628-ecyuq",
+      "platform": "reddit",
+      "videoUrl": "https://www.reddit.com/r/Unexpected/comments/1ygqsk4/this_birds_simple_hack_outsmarted_the_alpha/",
+      "status": "FAILED",
+      "errorMessage": "Unable to extract a direct download link for this video. Please verify the link is public.",
+      "errorCode": "HTTP_404",
+      "quality": null,
+      "locale": "en",
+      "createdAt": "2026-12-09T14:25:25.628Z"
+    },
+    {
+      "id": "log-1796826325366-uxi53",
+      "platform": "reddit",
+      "videoUrl": "https://www.reddit.com/r/Unexpected/comments/1ygoqan/the_road_after_the_rain/",
+      "status": "FAILED",
+      "errorMessage": "Unable to extract a direct download link for this video. Please verify the link is public.",
+      "errorCode": "HTTP_404",
+      "quality": null,
+      "locale": "en",
+      "createdAt": "2026-12-09T14:25:25.366Z"
+    }
+  ]
 }
