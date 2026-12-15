@@ -10,11 +10,14 @@ import {
   RefreshCw,
   X,
   ExternalLink,
-  AlertCircle,
 } from 'lucide-react';
 import { PLATFORMS, PagePlatform, PlatformType } from '@/lib/platforms';
-import { mergeVideoAndAudioInBrowser, MergeProgress } from '@/lib/client-ffmpeg';
+import { mergeVideoAndAudioInBrowser } from '@/lib/client-ffmpeg';
 import type { Locale } from '@/lib/i18n';
+import {
+  DownloadProcessingCard,
+  DownloadProcessingState,
+} from './DownloadProcessingCard';
 
 export interface QualityItem {
   id: string;
@@ -101,18 +104,40 @@ interface ResultCardProps {
   onRecordDownload: (quality: string) => void;
 }
 
-function getNowMs(): number {
-  return Date.now();
+function formatBytesHuman(bytes: number): string | null {
+  if (!Number.isFinite(bytes) || bytes <= 0) return null;
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-function hasActiveUserGesture(startedAtMs: number): boolean {
-  if (typeof navigator !== 'undefined' && 'userActivation' in navigator) {
-    const ua = (navigator as Navigator & { userActivation?: { isActive?: boolean } }).userActivation;
-    if (ua && typeof ua.isActive === 'boolean') {
-      return ua.isActive;
-    }
+function extractFormatAndSize(opt: DownloadOption): {
+  formatBadge: string;
+  fileSize: string | null;
+} {
+  const formatUpper = (opt.format || (opt.type === 'audio' ? 'M4A' : 'MP4')).toUpperCase();
+  const resMatch =
+    opt.type.match(/(\d+p\d*|4k|2k)/i) || opt.qualityLabel?.match(/(\d+p\d*|4k|2k)/i);
+
+  let formatBadge = `${opt.qualityLabel || opt.type} ${formatUpper}`;
+  if (opt.type === 'audio') {
+    formatBadge = `${formatUpper} Audio`;
+  } else if (resMatch) {
+    formatBadge = `${resMatch[1].toLowerCase()} ${formatUpper}`;
+  } else if (opt.type === 'hd') {
+    formatBadge = `HD ${formatUpper}`;
+  } else if (opt.type === 'sd') {
+    formatBadge = `SD ${formatUpper}`;
   }
-  return getNowMs() - startedAtMs < 1500;
+
+  const sizeMatch = opt.subDetails.match(/(\d+(?:\.\d+)?\s*(?:KB|MB|GB|B))\b/i);
+  const fileSize = sizeMatch ? sizeMatch[1].toUpperCase() : null;
+
+  return { formatBadge, fileSize };
 }
 
 function triggerFileDownload(href: string, filename: string): void {
@@ -157,17 +182,34 @@ export const ResultCard: React.FC<ResultCardProps> = ({
       : 'facebook';
   const platformConfig = PLATFORMS[resolvedPlatform] || PLATFORMS.facebook;
   const [copiedLink, setCopiedLink] = useState(false);
-  const [downloadingType, setDownloadingType] = useState<string | null>(null);
-  const [mergeProgress, setMergeProgress] = useState<MergeProgress | null>(null);
-  const [mergeError, setMergeError] = useState<string | null>(null);
   const [mergedBlobs, setMergedBlobs] = useState<Record<string, { url: string; filename: string }>>({});
   const [preparedDownloads, setPreparedDownloads] = useState<Record<string, string>>({});
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [isProcessingOpen, setIsProcessingOpen] = useState(false);
+  const [processingState, setProcessingState] = useState<DownloadProcessingState | null>(null);
+
   const mergedBlobUrlsRef = useRef<string[]>([]);
+  const activeOptionRef = useRef<DownloadOption | null>(null);
+  const readyDownloadRef = useRef<{ url: string; filename: string } | null>(null);
+  const sessionCounterRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const clearProcessingTimersAndRequests = () => {
+    if (progressTimerRef.current) {
+      clearInterval(progressTimerRef.current);
+      progressTimerRef.current = null;
+    }
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+  };
 
   useEffect(() => {
     const urls = mergedBlobUrlsRef.current;
     return () => {
+      clearProcessingTimersAndRequests();
       urls.forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);
@@ -209,10 +251,25 @@ export const ResultCard: React.FC<ResultCardProps> = ({
     };
   };
 
-  const handleDownload = async (opt: DownloadOption) => {
+  const handleCloseProcessingCard = () => {
+    sessionCounterRef.current += 1;
+    clearProcessingTimersAndRequests();
+    setIsProcessingOpen(false);
+  };
+
+  const handleConfirmDownload = () => {
+    const ready = readyDownloadRef.current;
+    const activeOpt = activeOptionRef.current;
+    if (!ready || !activeOpt) return;
+
+    onRecordDownload(activeOpt.qualityLabel);
+    triggerFileDownload(ready.url, ready.filename);
+    setProcessingState((prev) => (prev ? { ...prev, downloadStarted: true } : prev));
+  };
+
+  const startProcessingOption = async (opt: DownloadOption) => {
     const {
       type,
-      qualityLabel,
       requiresClientMerge,
       videoUrl,
       audioUrl,
@@ -225,30 +282,70 @@ export const ResultCard: React.FC<ResultCardProps> = ({
     } = opt;
 
     const { cleanTitle, targetFilename, finalDownloadUrl } = getOptionTarget(opt);
+    const { formatBadge, fileSize } = extractFormatAndSize(opt);
 
-    setMergeError(null);
-    setDownloadingType(type);
-    const startedAt = getNowMs();
+    clearProcessingTimersAndRequests();
+    const sessionId = ++sessionCounterRef.current;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
-    // Server-side FFmpeg merge path: prepare via /api/merge/prepare first so browser never hangs on a spinning redirect
+    activeOptionRef.current = opt;
+    readyDownloadRef.current = null;
+    setIsProcessingOpen(true);
+
+    const isStale = () => sessionCounterRef.current !== sessionId;
+
+    // Path 1: Server-side FFmpeg merge
     if (!requiresClientMerge && finalDownloadUrl.includes('/api/merge?')) {
       const alreadyPrepared = preparedDownloads[type];
       if (alreadyPrepared) {
-        onRecordDownload(qualityLabel);
-        triggerFileDownload(alreadyPrepared, targetFilename);
-        setTimeout(() => setDownloadingType(null), 600);
+        readyDownloadRef.current = { url: alreadyPrepared, filename: targetFilename };
+        setProcessingState({
+          id: `${type}-${sessionId}`,
+          title: data.title,
+          thumbnail: data.thumbnail,
+          formatBadge,
+          fileSize,
+          percent: 100,
+          statusText: 'Ready to download',
+          isComplete: true,
+          error: null,
+          downloadStarted: false,
+        });
         return;
       }
 
-      try {
-        setMergeProgress({
-          stage: 'merging',
-          percent: 35,
-          message: isBn
-            ? 'HD ভিডিও এবং অডিও প্রস্তুত ও মার্জ হচ্ছে...'
-            : 'Preparing & merging HD video + audio...',
-        });
+      setProcessingState({
+        id: `${type}-${sessionId}`,
+        title: data.title,
+        thumbnail: data.thumbnail,
+        formatBadge,
+        fileSize,
+        percent: 10,
+        statusText: 'Preparing video...',
+        isComplete: false,
+        error: null,
+        downloadStarted: false,
+      });
 
+      let currentPercent = 10;
+      progressTimerRef.current = setInterval(() => {
+        if (isStale()) return;
+        const step = currentPercent < 40 ? 6 : currentPercent < 70 ? 3 : 1;
+        currentPercent = Math.min(88, currentPercent + step);
+        setProcessingState((prev) =>
+          prev && !prev.isComplete && !prev.error
+            ? {
+                ...prev,
+                percent: currentPercent,
+                statusText:
+                  currentPercent < 38 ? 'Preparing video...' : 'Merging video & audio...',
+              }
+            : prev
+        );
+      }, 420);
+
+      try {
         const prepareUrl = finalDownloadUrl
           .replace('/api/merge?', '/api/merge/prepare?')
           .replace(/&dl=\d+/, '');
@@ -256,86 +353,131 @@ export const ResultCard: React.FC<ResultCardProps> = ({
         let prepRes = await fetch(prepareUrl, {
           method: 'POST',
           cache: 'no-store',
+          signal: controller.signal,
         });
 
-        // Cloudflare times out proxied requests after ~100s (524), while the Altare backend
-        // keeps finishing the merge under merge_job_locks; retrying attaches to the finished job.
         if ([502, 503, 504, 524].includes(prepRes.status)) {
-          setMergeProgress({
-            stage: 'merging',
-            percent: 70,
-            message: isBn
-              ? 'সার্ভারে মার্জ প্রায় শেষ, একটু অপেক্ষা করুন...'
-              : 'Finalizing HD merge on server...',
-          });
+          if (!isStale()) {
+            setProcessingState((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    percent: Math.max(prev.percent, 88),
+                    statusText: 'Finalizing video...',
+                  }
+                : prev
+            );
+          }
           await new Promise((resolve) => setTimeout(resolve, 1200));
+          if (isStale()) return;
           prepRes = await fetch(prepareUrl, {
             method: 'POST',
             cache: 'no-store',
+            signal: controller.signal,
           });
         }
 
         const prepJson = await prepRes.json().catch(() => null);
+        if (isStale()) return;
+
         if (!prepRes.ok || !prepJson?.success) {
           throw new Error(
             isBn
               ? 'ভিডিও ডাউনলোড প্রস্তুত করা যায়নি। অনুগ্রহ করে লিংকটি আবার দিন।'
               : prepJson?.detail ||
                   prepJson?.error ||
-                  'Failed to prepare video download. Please fetch the video link again.'
+                  'Failed to prepare video download. Please fetch the link again.'
           );
         }
 
-        setMergeProgress({
-          stage: 'saving',
-          percent: 100,
-          message: isBn ? 'প্রস্তুত — ডাউনলোড শুরু হচ্ছে...' : 'Ready — starting download...',
-        });
+        if (progressTimerRef.current) {
+          clearInterval(progressTimerRef.current);
+          progressTimerRef.current = null;
+        }
 
         setPreparedDownloads((prev) => ({
           ...prev,
           [type]: finalDownloadUrl,
         }));
+        readyDownloadRef.current = { url: finalDownloadUrl, filename: targetFilename };
 
-        onRecordDownload(qualityLabel);
-        triggerFileDownload(finalDownloadUrl, targetFilename);
+        setProcessingState((prev) =>
+          prev
+            ? {
+                ...prev,
+                percent: 100,
+                statusText: 'Ready to download',
+                isComplete: true,
+                error: null,
+              }
+            : prev
+        );
       } catch (err: unknown) {
-        // Fallback to direct anchor trigger only on pure network/CORS error (not backend 4xx/5xx error)
+        if (progressTimerRef.current) {
+          clearInterval(progressTimerRef.current);
+          progressTimerRef.current = null;
+        }
+        if (isStale() || (err instanceof Error && err.name === 'AbortError')) return;
+
         if (err instanceof TypeError) {
-          onRecordDownload(qualityLabel);
-          triggerFileDownload(finalDownloadUrl, targetFilename);
+          readyDownloadRef.current = { url: finalDownloadUrl, filename: targetFilename };
+          setProcessingState((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  percent: 100,
+                  statusText: 'Ready to download',
+                  isComplete: true,
+                  error: null,
+                }
+              : prev
+          );
         } else {
           const msg = isBn
             ? 'ভিডিও ডাউনলোড প্রস্তুত করা যায়নি। অনুগ্রহ করে লিংকটি আবার যাচাই করুন।'
             : err instanceof Error
             ? err.message
-            : 'Failed to prepare video download. Please fetch the link again.';
-          setMergeError(msg);
+            : 'Failed to prepare video download.';
+          setProcessingState((prev) => (prev ? { ...prev, error: msg } : prev));
         }
-      } finally {
-        setMergeProgress(null);
-        setDownloadingType(null);
       }
       return;
     }
 
-    // Client-side merging path using ffmpeg.wasm (fallback when server FFmpeg is unavailable)
+    // Path 2: Client-side FFmpeg.wasm merge
     if (requiresClientMerge && videoUrl && audioUrl) {
       const cachedBlob = mergedBlobs[type];
       if (cachedBlob) {
-        onRecordDownload(qualityLabel);
-        triggerFileDownload(cachedBlob.url, cachedBlob.filename);
-        setTimeout(() => setDownloadingType(null), 600);
+        readyDownloadRef.current = cachedBlob;
+        setProcessingState({
+          id: `${type}-${sessionId}`,
+          title: data.title,
+          thumbnail: data.thumbnail,
+          formatBadge,
+          fileSize,
+          percent: 100,
+          statusText: 'Ready to download',
+          isComplete: true,
+          error: null,
+          downloadStarted: false,
+        });
         return;
       }
 
-      try {
-        setMergeProgress({
-          stage: 'loading',
-          percent: 5,
-          message: isBn ? 'ব্রাউজার FFmpeg প্রস্তুত হচ্ছে...' : 'Preparing browser FFmpeg...',
-        });
+      setProcessingState({
+        id: `${type}-${sessionId}`,
+        title: data.title,
+        thumbnail: data.thumbnail,
+        formatBadge,
+        fileSize,
+        percent: 5,
+        statusText: 'Preparing video...',
+        isComplete: false,
+        error: null,
+        downloadStarted: false,
+      });
 
+      try {
         const { blob, ext: mergedExt } = await mergeVideoAndAudioInBrowser({
           videoUrl,
           audioUrl,
@@ -346,42 +488,168 @@ export const ResultCard: React.FC<ResultCardProps> = ({
           acodec,
           videoExt,
           audioExt,
-          onProgress: (progress) => setMergeProgress(progress),
+          onProgress: (progress) => {
+            if (isStale()) return;
+            const stageText =
+              progress.stage === 'loading'
+                ? 'Preparing video...'
+                : progress.stage === 'downloading'
+                ? 'Downloading video streams...'
+                : progress.stage === 'merging'
+                ? 'Merging video & audio...'
+                : 'Finalizing video...';
+            const nextPct = Math.min(99, Math.max(5, Math.round(progress.percent)));
+            setProcessingState((prev) =>
+              prev && !prev.isComplete && !prev.error
+                ? {
+                    ...prev,
+                    percent: nextPct,
+                    statusText: stageText,
+                  }
+                : prev
+            );
+          },
         });
 
         const finalFilename = `${cleanTitle}_${type}.${mergedExt}`;
         const blobUrl = URL.createObjectURL(blob);
         mergedBlobUrlsRef.current.push(blobUrl);
+
+        if (isStale()) {
+          return;
+        }
+
+        const exactSize = formatBytesHuman(blob.size) || fileSize;
         setMergedBlobs((prev) => ({
           ...prev,
           [type]: { url: blobUrl, filename: finalFilename },
         }));
+        readyDownloadRef.current = { url: blobUrl, filename: finalFilename };
 
-        onRecordDownload(qualityLabel);
-        if (hasActiveUserGesture(startedAt)) {
-          triggerFileDownload(blobUrl, finalFilename);
-        }
+        setProcessingState((prev) =>
+          prev
+            ? {
+                ...prev,
+                fileSize: exactSize,
+                percent: 100,
+                statusText: 'Ready to download',
+                isComplete: true,
+                error: null,
+              }
+            : prev
+        );
       } catch (err: unknown) {
+        if (isStale()) return;
         const msg = isBn
           ? 'ব্রাউজারে ভিডিও মার্জ করা যায়নি। অনুগ্রহ করে লিংকটি আবার দিন।'
           : err instanceof Error
           ? err.message
-          : 'Browser merge failed. Please try fetching the video link again.';
-        setMergeError(msg);
-      } finally {
-        setMergeProgress(null);
-        setDownloadingType(null);
+          : 'Failed to merge video streams.';
+        setProcessingState((prev) => (prev ? { ...prev, error: msg } : prev));
       }
       return;
     }
 
-    onRecordDownload(qualityLabel);
-    triggerFileDownload(finalDownloadUrl, targetFilename);
+    // Path 3: Direct / proxied stream preparation before final user-triggered download
+    setProcessingState({
+      id: `${type}-${sessionId}`,
+      title: data.title,
+      thumbnail: data.thumbnail,
+      formatBadge,
+      fileSize,
+      percent: 14,
+      statusText: 'Preparing video...',
+      isComplete: false,
+      error: null,
+      downloadStarted: false,
+    });
 
-    setTimeout(() => {
-      setMergeProgress(null);
-      setDownloadingType(null);
-    }, 500);
+    let detectedSize = fileSize;
+    let probeDone = !finalDownloadUrl.startsWith('/api/download');
+    let probeError: string | null = null;
+
+    if (finalDownloadUrl.startsWith('/api/download')) {
+      fetch(finalDownloadUrl, {
+        method: 'HEAD',
+        cache: 'no-store',
+        signal: controller.signal,
+      })
+        .then((res) => {
+          if (isStale()) return;
+          if (!res.ok && [400, 403, 404, 410, 413].includes(res.status)) {
+            probeError = isBn
+              ? 'ডাউনলোড লিংকটির মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার লিংক দিন।'
+              : 'Download link expired. Please fetch the video link again.';
+          } else if (res.ok) {
+            const len = Number(res.headers.get('content-length') || 0);
+            const human = formatBytesHuman(len);
+            if (human && !detectedSize) {
+              detectedSize = human;
+            }
+          }
+        })
+        .catch(() => {
+          // Non-fatal probe failure; allow direct download attempt
+        })
+        .finally(() => {
+          probeDone = true;
+        });
+    }
+
+    let stepPercent = 14;
+    progressTimerRef.current = setInterval(() => {
+      if (isStale()) return;
+
+      if (probeError) {
+        if (progressTimerRef.current) {
+          clearInterval(progressTimerRef.current);
+          progressTimerRef.current = null;
+        }
+        setProcessingState((prev) => (prev ? { ...prev, error: probeError } : prev));
+        return;
+      }
+
+      if (stepPercent < 86) {
+        stepPercent = Math.min(86, stepPercent + 18);
+        setProcessingState((prev) =>
+          prev
+            ? {
+                ...prev,
+                fileSize: detectedSize,
+                percent: stepPercent,
+                statusText: 'Preparing video...',
+              }
+            : prev
+        );
+        return;
+      }
+
+      if (probeDone) {
+        if (progressTimerRef.current) {
+          clearInterval(progressTimerRef.current);
+          progressTimerRef.current = null;
+        }
+        readyDownloadRef.current = { url: finalDownloadUrl, filename: targetFilename };
+        setProcessingState((prev) =>
+          prev
+            ? {
+                ...prev,
+                fileSize: detectedSize,
+                percent: 100,
+                statusText: 'Ready to download',
+                isComplete: true,
+                error: null,
+              }
+            : prev
+        );
+      }
+    }, 170);
+  };
+
+  const handleRetryProcessing = () => {
+    if (activeOptionRef.current) {
+      startProcessingOption(activeOptionRef.current);
+    }
   };
 
   const handleCopyLink = () => {
@@ -633,44 +901,25 @@ export const ResultCard: React.FC<ResultCardProps> = ({
         </div>
       </div>
 
-      {/* Client-side merge error banner */}
-      {mergeError && (
-        <div className="mb-3 flex items-start gap-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 p-3 rounded-xl text-left">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{mergeError}</span>
-        </div>
-      )}
-
       {/* 3 & 4. Slim, Modern, Clean Download Cards Section */}
       <div className="space-y-2">
         {downloadOptions.map((opt) => {
-          const isThisDownloading = downloadingType === opt.type;
-          const isAnyClientMerging = downloadingType !== null && mergeProgress !== null;
-          const showInlineProgress = isThisDownloading && mergeProgress !== null;
-
-          const { targetFilename, finalDownloadUrl } = getOptionTarget(opt);
+          const { finalDownloadUrl } = getOptionTarget(opt);
           const readyBlob = mergedBlobs[opt.type];
           const preparedUrl = preparedDownloads[opt.type];
 
           const isServerMerge = !opt.requiresClientMerge && finalDownloadUrl.includes('/api/merge?');
           const isReadyClientMerge = Boolean(opt.requiresClientMerge && readyBlob);
           const isReadyServerMerge = Boolean(isServerMerge && preparedUrl);
-          const isDirectStream = !opt.requiresClientMerge && !isServerMerge;
           const isReadyToSave = isReadyClientMerge || isReadyServerMerge;
-          const shouldRenderNativeAnchor =
-            (isReadyToSave || isDirectStream) && !isAnyClientMerging;
 
-          const anchorHref = readyBlob?.url || preparedUrl || finalDownloadUrl;
-          const anchorFilename = readyBlob?.filename || targetFilename;
-          const isBlobAnchor = anchorHref.startsWith('blob:');
-          const isBackendAttachmentAnchor =
-            anchorHref.startsWith('/') ||
-            anchorHref.includes('/api/merge') ||
-            anchorHref.includes('/api/proxy') ||
-            anchorHref.includes('/api/download');
-
-          const cardInner = (
-            <>
+          return (
+            <button
+              key={opt.type}
+              type="button"
+              onClick={() => startProcessingOption(opt)}
+              className="w-full group relative overflow-hidden bg-slate-50 hover:bg-slate-100/90 active:bg-slate-200/80 text-slate-900 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200/80 transition-all duration-200 flex flex-col gap-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 shadow-2xs cursor-pointer"
+            >
               <div className="w-full flex items-center justify-between gap-3">
                 {/* Left side: Clean Typography - Main Title & Subtitle */}
                 <div className="flex flex-col min-w-0 flex-1">
@@ -678,9 +927,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
                     {opt.mainTitle}
                   </span>
                   <span className="text-[11px] text-slate-500 font-normal font-sans mt-0.5 truncate">
-                    {showInlineProgress
-                      ? mergeProgress.message
-                      : isReadyToSave
+                    {isReadyToSave
                       ? isBn
                         ? `${opt.format} • প্রস্তুত — সেভ করতে ক্লিক করুন`
                         : `${opt.format} • Ready — Click to Save`
@@ -690,64 +937,13 @@ export const ResultCard: React.FC<ResultCardProps> = ({
 
                 {/* Right side: Minimalist Circular Action Button */}
                 <div className="w-8 h-8 rounded-full bg-slate-900 text-white group-hover:bg-slate-800 flex items-center justify-center shrink-0 transition-colors shadow-2xs">
-                  {isThisDownloading ? (
-                    <RefreshCw className="w-3.5 h-3.5 text-white animate-spin" />
-                  ) : isReadyToSave ? (
+                  {isReadyToSave ? (
                     <Check className="w-3.5 h-3.5 text-emerald-400" />
                   ) : (
                     <ArrowDown className="w-3.5 h-3.5 text-white group-hover:translate-y-0.5 transition-transform" />
                   )}
                 </div>
               </div>
-
-              {showInlineProgress && (
-                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-slate-900 rounded-full transition-all duration-200"
-                    style={{ width: `${Math.max(5, Math.min(100, mergeProgress.percent))}%` }}
-                  />
-                </div>
-              )}
-            </>
-          );
-
-          const cardClasses =
-            'w-full group relative overflow-hidden bg-slate-50 hover:bg-slate-100/90 active:bg-slate-200/80 disabled:opacity-80 disabled:cursor-not-allowed text-slate-900 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200/80 transition-all duration-200 flex flex-col gap-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 shadow-2xs cursor-pointer';
-
-          if (shouldRenderNativeAnchor) {
-            return (
-              <a
-                key={opt.type}
-                href={anchorHref}
-                download={isBlobAnchor ? anchorFilename : undefined}
-                target={isBlobAnchor || isBackendAttachmentAnchor ? undefined : '_blank'}
-                rel="noopener noreferrer"
-                onClick={() => {
-                  setMergeError(null);
-                  onRecordDownload(opt.qualityLabel);
-                  if (isBackendAttachmentAnchor) {
-                    setDownloadingType(opt.type);
-                    setTimeout(() => {
-                      setDownloadingType((prev) => (prev === opt.type ? null : prev));
-                    }, 3000);
-                  }
-                }}
-                className={cardClasses}
-              >
-                {cardInner}
-              </a>
-            );
-          }
-
-          return (
-            <button
-              key={opt.type}
-              type="button"
-              onClick={() => handleDownload(opt)}
-              disabled={isThisDownloading || isAnyClientMerging}
-              className={cardClasses}
-            >
-              {cardInner}
             </button>
           );
         })}
@@ -840,6 +1036,14 @@ export const ResultCard: React.FC<ResultCardProps> = ({
           </motion.div>
         )}
       </AnimatePresence>
+      {/* Minimal Download Processing Card Modal */}
+      <DownloadProcessingCard
+        isOpen={isProcessingOpen}
+        state={processingState}
+        onClose={handleCloseProcessingCard}
+        onDownload={handleConfirmDownload}
+        onRetry={handleRetryProcessing}
+      />
     </motion.div>
   );
 };
