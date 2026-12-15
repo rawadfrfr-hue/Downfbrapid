@@ -1,8 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { X, Download, Film, AlertCircle, RotateCcw, Check } from 'lucide-react';
+
+const emptySubscribe = () => () => {};
 
 export interface DownloadProcessingState {
   id: string;
@@ -34,6 +37,7 @@ export const DownloadProcessingCard: React.FC<DownloadProcessingCardProps> = ({
 }) => {
   const [failedThumbnailSrc, setFailedThumbnailSrc] = useState<string | null>(null);
   const prefersReducedMotion = useReducedMotion();
+  const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const imgError = Boolean(state?.thumbnail && failedThumbnailSrc === state.thumbnail);
 
   useEffect(() => {
@@ -54,7 +58,9 @@ export const DownloadProcessingCard: React.FC<DownloadProcessingCardProps> = ({
   const isComplete = Boolean(state?.isComplete && !hasError);
   const progressScale = hasError ? 1 : Math.max(0.02, clampedPercent / 100);
 
-  return (
+  if (!isClient) return null;
+
+  return createPortal(
     <AnimatePresence>
       {isOpen && state && (
         <motion.div
@@ -64,7 +70,7 @@ export const DownloadProcessingCard: React.FC<DownloadProcessingCardProps> = ({
           exit={{ opacity: 0 }}
           transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: [0.16, 1, 0.3, 1] }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 bg-[#18181B]/40"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#18181B]/40"
           role="dialog"
           aria-modal="true"
           aria-labelledby="processing-card-title"
@@ -214,6 +220,7 @@ export const DownloadProcessingCard: React.FC<DownloadProcessingCardProps> = ({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };
