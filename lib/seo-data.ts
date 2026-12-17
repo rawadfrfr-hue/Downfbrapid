@@ -8,6 +8,7 @@ import {
   type TranscriptSeoBnConfig,
 } from './seo-data-bn';
 import {
+  isYoutubeDownloaderEnabled,
   sanitizeHomeKeywordsForYoutubeFlag,
   sanitizeHomeTextForYoutubeFlag,
 } from './feature-flags';
@@ -677,34 +678,41 @@ export const TRANSCRIPT_SEO: TranscriptSeoConfig = {
   ],
 };
 
-function sanitizeHomeSeoConfig<T extends PlatformSeoConfig>(config: T): T {
-  if (process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true') {
+function sanitizeHomeSeoConfig<T extends PlatformSeoConfig>(
+  config: T,
+  youtubeEnabled: boolean = isYoutubeDownloaderEnabled()
+): T {
+  if (youtubeEnabled) {
     return config;
   }
 
   const sanitized: PlatformSeoConfig = {
     ...config,
-    title: sanitizeHomeTextForYoutubeFlag(config.title),
-    description: sanitizeHomeTextForYoutubeFlag(config.description),
-    keywords: sanitizeHomeKeywordsForYoutubeFlag(config.keywords),
-    ogTitle: sanitizeHomeTextForYoutubeFlag(config.ogTitle),
-    ogDescription: sanitizeHomeTextForYoutubeFlag(config.ogDescription),
-    featuresSubtitle: sanitizeHomeTextForYoutubeFlag(config.featuresSubtitle),
+    title: sanitizeHomeTextForYoutubeFlag(config.title, youtubeEnabled),
+    description: sanitizeHomeTextForYoutubeFlag(config.description, youtubeEnabled),
+    keywords: sanitizeHomeKeywordsForYoutubeFlag(config.keywords, youtubeEnabled),
+    ogTitle: sanitizeHomeTextForYoutubeFlag(config.ogTitle, youtubeEnabled),
+    ogDescription: sanitizeHomeTextForYoutubeFlag(config.ogDescription, youtubeEnabled),
+    featuresSubtitle: sanitizeHomeTextForYoutubeFlag(config.featuresSubtitle, youtubeEnabled),
     features: config.features.map((f) => ({
-      title: sanitizeHomeTextForYoutubeFlag(f.title),
-      description: sanitizeHomeTextForYoutubeFlag(f.description),
+      title: sanitizeHomeTextForYoutubeFlag(f.title, youtubeEnabled),
+      description: sanitizeHomeTextForYoutubeFlag(f.description, youtubeEnabled),
     })) as [FeatureItem, FeatureItem, FeatureItem],
-    guideBadge: sanitizeHomeTextForYoutubeFlag(config.guideBadge),
-    guideTitle: sanitizeHomeTextForYoutubeFlag(config.guideTitle),
-    guideParagraphs: config.guideParagraphs.map(sanitizeHomeTextForYoutubeFlag),
-    supportedFormats: config.supportedFormats.map(sanitizeHomeTextForYoutubeFlag),
+    guideBadge: sanitizeHomeTextForYoutubeFlag(config.guideBadge, youtubeEnabled),
+    guideTitle: sanitizeHomeTextForYoutubeFlag(config.guideTitle, youtubeEnabled),
+    guideParagraphs: config.guideParagraphs.map((p) =>
+      sanitizeHomeTextForYoutubeFlag(p, youtubeEnabled)
+    ),
+    supportedFormats: config.supportedFormats.map((fmt) =>
+      sanitizeHomeTextForYoutubeFlag(fmt, youtubeEnabled)
+    ),
     howToSteps: config.howToSteps.map((s) => ({
-      title: sanitizeHomeTextForYoutubeFlag(s.title),
-      description: sanitizeHomeTextForYoutubeFlag(s.description),
+      title: sanitizeHomeTextForYoutubeFlag(s.title, youtubeEnabled),
+      description: sanitizeHomeTextForYoutubeFlag(s.description, youtubeEnabled),
     })) as [HowToStepItem, HowToStepItem, HowToStepItem],
     faqs: config.faqs.map((faq) => ({
-      question: sanitizeHomeTextForYoutubeFlag(faq.question),
-      answer: sanitizeHomeTextForYoutubeFlag(faq.answer),
+      question: sanitizeHomeTextForYoutubeFlag(faq.question, youtubeEnabled),
+      answer: sanitizeHomeTextForYoutubeFlag(faq.answer, youtubeEnabled),
     })),
   };
 
@@ -712,10 +720,13 @@ function sanitizeHomeSeoConfig<T extends PlatformSeoConfig>(config: T): T {
     const bnConfig = config as unknown as BanglaPlatformSeoConfig;
     return {
       ...sanitized,
-      troubleshootingTitle: sanitizeHomeTextForYoutubeFlag(bnConfig.troubleshootingTitle),
+      troubleshootingTitle: sanitizeHomeTextForYoutubeFlag(
+        bnConfig.troubleshootingTitle,
+        youtubeEnabled
+      ),
       troubleshooting: bnConfig.troubleshooting.map((item) => ({
-        issue: sanitizeHomeTextForYoutubeFlag(item.issue),
-        solution: sanitizeHomeTextForYoutubeFlag(item.solution),
+        issue: sanitizeHomeTextForYoutubeFlag(item.issue, youtubeEnabled),
+        solution: sanitizeHomeTextForYoutubeFlag(item.solution, youtubeEnabled),
       })),
     } as unknown as T;
   }
@@ -725,15 +736,16 @@ function sanitizeHomeSeoConfig<T extends PlatformSeoConfig>(config: T): T {
 
 export function getLocalizedSeoData(
   platform: PagePlatform,
-  locale: Locale = 'en'
+  locale: Locale = 'en',
+  youtubeEnabled: boolean = isYoutubeDownloaderEnabled()
 ): PlatformSeoConfig | BanglaPlatformSeoConfig {
   if (locale === 'bn') {
     const bnMap = getBnSeoData(SITE_URL);
     const data = bnMap[platform] || bnMap.home;
-    return platform === 'home' ? sanitizeHomeSeoConfig(data) : data;
+    return platform === 'home' ? sanitizeHomeSeoConfig(data, youtubeEnabled) : data;
   }
   const data = SEO_DATA[platform] || SEO_DATA.home;
-  return platform === 'home' ? sanitizeHomeSeoConfig(data) : data;
+  return platform === 'home' ? sanitizeHomeSeoConfig(data, youtubeEnabled) : data;
 }
 
 export function getLocalizedTranscriptSeo(

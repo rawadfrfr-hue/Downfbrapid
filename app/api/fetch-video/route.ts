@@ -4,6 +4,10 @@ import type { CmsPlatformKey } from '@/lib/cms-types';
 import { getYtdlpBackendUrl } from '@/lib/ytdlp-backend';
 import { buildSignedDownloadProxyUrl } from '@/lib/download-token';
 import { checkRateLimit } from '@/lib/rate-limit';
+import {
+  YOUTUBE_DOWNLOAD_UNAVAILABLE_MESSAGE,
+  isYoutubeDownloaderEnabled,
+} from '@/lib/feature-flags';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -1291,13 +1295,13 @@ export async function POST(req: NextRequest) {
     }
 
     const detectedPlatform = detectPlatform(cleanUrl, requestedPlatform);
-    const isYoutubeEnabled = process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true';
+    const isYoutubeEnabled = isYoutubeDownloaderEnabled();
 
     if (!isYoutubeEnabled && (detectedPlatform === 'youtube' || requestedPlatform === 'youtube')) {
       return NextResponse.json(
         {
           success: false,
-          error: 'YouTube video download is currently unavailable',
+          error: YOUTUBE_DOWNLOAD_UNAVAILABLE_MESSAGE,
         },
         { status: 403 }
       );

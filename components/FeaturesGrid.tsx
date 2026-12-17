@@ -20,6 +20,7 @@ import { getLocalizedSeoData } from '@/lib/seo-data';
 import type { BanglaPlatformSeoConfig } from '@/lib/seo-data-bn';
 import { Locale, getLocalizedPath } from '@/lib/i18n';
 import type { CmsPageContentRecord } from '@/lib/cms-types';
+import { useYoutubeEnabled } from '@/components/ActiveLanguagesProvider';
 
 const TikTokIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
   <svg className={className} viewBox="0 0 24 24" fill="currentColor">
@@ -119,8 +120,9 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
   cmsContent,
 }) => {
   const isBn = locale === 'bn';
-  const platformConfig = getLocalizedPlatformConfig(platform, isBn ? 'bn' : 'en');
-  const fallbackSeo = getLocalizedSeoData(platform, isBn ? 'bn' : 'en');
+  const isYoutubeEnabled = useYoutubeEnabled();
+  const platformConfig = getLocalizedPlatformConfig(platform, isBn ? 'bn' : 'en', isYoutubeEnabled);
+  const fallbackSeo = getLocalizedSeoData(platform, isBn ? 'bn' : 'en', isYoutubeEnabled);
   const seoInfo = cmsContent
     ? {
         ...fallbackSeo,
@@ -141,7 +143,6 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
     : fallbackSeo;
   const bnSeo = isBn ? (fallbackSeo as BanglaPlatformSeoConfig) : null;
   const isHome = platform === 'home';
-  const isYoutubeEnabled = process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true';
 
   const visibleSuggestions = ALL_TOOL_SUGGESTIONS.filter(
     (item) => isYoutubeEnabled || item.id !== 'youtube'

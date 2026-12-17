@@ -24,7 +24,7 @@ import {
 } from '@/lib/i18n';
 import type { CmsLanguageRecord } from '@/lib/cms-types';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
-import { useSiteLanguages } from '@/components/ActiveLanguagesProvider';
+import { useSiteLanguages, useYoutubeEnabled } from '@/components/ActiveLanguagesProvider';
 
 const TikTokIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg className={className} viewBox="0 0 24 24" fill="currentColor">
@@ -175,7 +175,7 @@ export const Header: React.FC<HeaderProps> = ({
     };
   }, [isMenuOpen]);
 
-  const isYoutubeEnabled = process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true';
+  const isYoutubeEnabled = useYoutubeEnabled();
 
   // Desktop Menu Items
   const desktopMenuItems = [

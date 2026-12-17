@@ -1,3 +1,5 @@
+import { isYoutubeDownloaderEnabled } from './feature-flags';
+
 export type PlatformType = 'facebook' | 'youtube' | 'instagram' | 'tiktok' | 'reddit';
 export type PagePlatform = 'home' | PlatformType;
 
@@ -151,9 +153,12 @@ export const HOME_PLATFORM_CONFIG: PlatformConfig = {
   faviconPath: '/favicons/search-logo-96.png',
 };
 
-export function getPlatformConfig(platform: PagePlatform): PlatformConfig {
+export function getPlatformConfig(
+  platform: PagePlatform,
+  youtubeEnabled: boolean = isYoutubeDownloaderEnabled()
+): PlatformConfig {
   if (platform === 'home') {
-    if (process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true') {
+    if (youtubeEnabled) {
       return HOME_PLATFORM_CONFIG;
     }
     return {

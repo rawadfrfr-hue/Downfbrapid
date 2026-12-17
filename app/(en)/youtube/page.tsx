@@ -7,18 +7,19 @@ import {
   getPublicPageBootstrap,
 } from '@/lib/cms-seo';
 import { PlatformPageClient } from '@/components/PlatformPageClient';
+import { isYoutubeDownloaderEnabled } from '@/lib/feature-flags';
 
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
-  if (process.env.NEXT_PUBLIC_ENABLE_YOUTUBE !== 'true') {
+  if (!isYoutubeDownloaderEnabled()) {
     return {};
   }
   return generateCmsPageMetadata('youtube', 'en');
 }
 
 export default async function YoutubeDownloaderPage() {
-  if (process.env.NEXT_PUBLIC_ENABLE_YOUTUBE !== 'true') {
+  if (!isYoutubeDownloaderEnabled()) {
     notFound();
   }
 

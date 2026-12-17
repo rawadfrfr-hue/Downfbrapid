@@ -1,4 +1,5 @@
 import { PagePlatform, PlatformConfig, PLATFORMS, HOME_PLATFORM_CONFIG } from './platforms';
+import { isYoutubeDownloaderEnabled } from './feature-flags';
 
 export interface LocalizedPlatformCopy {
   name: string;
@@ -54,9 +55,10 @@ export const BN_PLATFORM_COPY: Record<PagePlatform, LocalizedPlatformCopy> = {
 
 export function getLocalizedPlatformConfig(
   platform: PagePlatform,
-  locale: 'en' | 'bn' = 'en'
+  locale: 'en' | 'bn' = 'en',
+  youtubeEnabled: boolean = isYoutubeDownloaderEnabled()
 ): PlatformConfig {
-  const isYoutubeEnabled = process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true';
+  const isYoutubeEnabled = youtubeEnabled;
   const base =
     platform === 'home'
       ? isYoutubeEnabled

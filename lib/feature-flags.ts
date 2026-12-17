@@ -3,12 +3,29 @@ import type { CmsPageContentRecord } from './cms-types';
 export const YOUTUBE_DOWNLOAD_UNAVAILABLE_MESSAGE =
   'YouTube video download is currently unavailable';
 
+function parseBooleanFlag(raw: string | undefined): boolean {
+  if (!raw) return false;
+  const normalized = raw.trim().replace(/^(['"])(.*)\1$/, '$2').trim().toLowerCase();
+  return normalized === 'true' || normalized === '1' || normalized === 'yes' || normalized === 'on';
+}
+
 /**
  * Checks whether the YouTube Video Downloader feature is enabled.
+ * Reads dynamically at runtime on the server so Next.js/webpack never freezes
+ * a stale build-time value when Vercel env vars are updated.
  * Always keeps YouTube Transcript features unaffected.
  */
 export function isYoutubeDownloaderEnabled(): boolean {
-  return process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true';
+  if (typeof window === 'undefined' && typeof process !== 'undefined' && process.env) {
+    const publicEnvKey = 'NEXT_PUBLIC_ENABLE_YOUTUBE';
+    const serverEnvKey = 'ENABLE_YOUTUBE';
+    const runtimeValue = process.env[publicEnvKey] ?? process.env[serverEnvKey];
+    if (runtimeValue !== undefined) {
+      return parseBooleanFlag(runtimeValue);
+    }
+  }
+
+  return parseBooleanFlag(process.env.NEXT_PUBLIC_ENABLE_YOUTUBE);
 }
 
 function isHostOrSubdomain(hostname: string, rootDomain: string): boolean {
@@ -37,7 +54,7 @@ export function isYouTubeUrl(rawInput: string): boolean {
       isHostOrSubdomain(host, 'youtube-nocookie.com')
     );
   } catch {
-    return /(?:^|[\s/])(?:(?:www\.|m\.|music\.)?youtube\.com|youtu\.be|youtube-nocookie\.com)(?:\/|\?|$)/i.test(
+    return /(?:^|[\s/])(?:(?:www\.|m\.|music\.)?youtube\.com|youtu\.be|youtube-nocookie.com)(?:\/|\?|$)/i.test(
       trimmed
     );
   }
@@ -58,10 +75,13 @@ export function isYouTubeMediaHost(hostname: string): boolean {
 
 /**
  * Removes YouTube Video Downloader mentions from Home page copy when
- * NEXT_PUBLIC_ENABLE_YOUTUBE !== 'true', while preserving all YouTube Transcript mentions.
+ * NEXT_PUBLIC_ENABLE_YOUTUBE is not enabled, while preserving all YouTube Transcript mentions.
  */
-export function sanitizeHomeTextForYoutubeFlag(text: string): string {
-  if (process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true' || !text) return text;
+export function sanitizeHomeTextForYoutubeFlag(
+  text: string,
+  youtubeEnabled: boolean = isYoutubeDownloaderEnabled()
+): string {
+  if (youtubeEnabled || !text) return text;
 
   return text
     // English homepage phrases
@@ -124,8 +144,11 @@ export function sanitizeHomeTextForYoutubeFlag(text: string): string {
     .replace(/,\s*ইউটিউব,/g, ',');
 }
 
-export function sanitizeHomeKeywordsForYoutubeFlag(keywords: string[]): string[] {
-  if (process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true') {
+export function sanitizeHomeKeywordsForYoutubeFlag(
+  keywords: string[],
+  youtubeEnabled: boolean = isYoutubeDownloaderEnabled()
+): string[] {
+  if (youtubeEnabled) {
     return keywords;
   }
 
@@ -138,38 +161,43 @@ export function sanitizeHomeKeywordsForYoutubeFlag(keywords: string[]): string[]
 }
 
 export function sanitizeHomeCmsContentForYoutubeFlag(
-  content: CmsPageContentRecord
+  content: CmsPageContentRecord,
+  youtubeEnabled: boolean = isYoutubeDownloaderEnabled()
 ): CmsPageContentRecord {
-  if (process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true' || content.pageSlug !== 'home') {
+  if (youtubeEnabled || content.pageSlug !== 'home') {
     return content;
   }
 
   return {
     ...content,
-    heroTitle: sanitizeHomeTextForYoutubeFlag(content.heroTitle),
-    heroSubtitle: sanitizeHomeTextForYoutubeFlag(content.heroSubtitle),
-    placeholder: sanitizeHomeTextForYoutubeFlag(content.placeholder),
-    featuresSubtitle: sanitizeHomeTextForYoutubeFlag(content.featuresSubtitle),
+    heroTitle: sanitizeHomeTextForYoutubeFlag(content.heroTitle, youtubeEnabled),
+    heroSubtitle: sanitizeHomeTextForYoutubeFlag(content.heroSubtitle, youtubeEnabled),
+    placeholder: sanitizeHomeTextForYoutubeFlag(content.placeholder, youtubeEnabled),
+    featuresSubtitle: sanitizeHomeTextForYoutubeFlag(content.featuresSubtitle, youtubeEnabled),
     features: content.features.map((f) => ({
-      title: sanitizeHomeTextForYoutubeFlag(f.title),
-      description: sanitizeHomeTextForYoutubeFlag(f.description),
+      title: sanitizeHomeTextForYoutubeFlag(f.title, youtubeEnabled),
+      description: sanitizeHomeTextForYoutubeFlag(f.description, youtubeEnabled),
     })),
-    guideBadge: sanitizeHomeTextForYoutubeFlag(content.guideBadge),
-    guideTitle: sanitizeHomeTextForYoutubeFlag(content.guideTitle),
-    guideParagraphs: content.guideParagraphs.map((p) => sanitizeHomeTextForYoutubeFlag(p)),
-    supportedFormats: content.supportedFormats.map((fmt) => sanitizeHomeTextForYoutubeFlag(fmt)),
+    guideBadge: sanitizeHomeTextForYoutubeFlag(content.guideBadge, youtubeEnabled),
+    guideTitle: sanitizeHomeTextForYoutubeFlag(content.guideTitle, youtubeEnabled),
+    guideParagraphs: content.guideParagraphs.map((p) =>
+      sanitizeHomeTextForYoutubeFlag(p, youtubeEnabled)
+    ),
+    supportedFormats: content.supportedFormats.map((fmt) =>
+      sanitizeHomeTextForYoutubeFlag(fmt, youtubeEnabled)
+    ),
     howToSteps: content.howToSteps.map((s) => ({
-      title: sanitizeHomeTextForYoutubeFlag(s.title),
-      description: sanitizeHomeTextForYoutubeFlag(s.description),
+      title: sanitizeHomeTextForYoutubeFlag(s.title, youtubeEnabled),
+      description: sanitizeHomeTextForYoutubeFlag(s.description, youtubeEnabled),
     })),
     faqs: content.faqs.map((faq) => ({
-      question: sanitizeHomeTextForYoutubeFlag(faq.question),
-      answer: sanitizeHomeTextForYoutubeFlag(faq.answer),
+      question: sanitizeHomeTextForYoutubeFlag(faq.question, youtubeEnabled),
+      answer: sanitizeHomeTextForYoutubeFlag(faq.answer, youtubeEnabled),
     })),
-    seoTitle: sanitizeHomeTextForYoutubeFlag(content.seoTitle),
-    seoDescription: sanitizeHomeTextForYoutubeFlag(content.seoDescription),
-    seoKeywords: sanitizeHomeKeywordsForYoutubeFlag(content.seoKeywords),
-    ogTitle: sanitizeHomeTextForYoutubeFlag(content.ogTitle),
-    ogDescription: sanitizeHomeTextForYoutubeFlag(content.ogDescription),
+    seoTitle: sanitizeHomeTextForYoutubeFlag(content.seoTitle, youtubeEnabled),
+    seoDescription: sanitizeHomeTextForYoutubeFlag(content.seoDescription, youtubeEnabled),
+    seoKeywords: sanitizeHomeKeywordsForYoutubeFlag(content.seoKeywords, youtubeEnabled),
+    ogTitle: sanitizeHomeTextForYoutubeFlag(content.ogTitle, youtubeEnabled),
+    ogDescription: sanitizeHomeTextForYoutubeFlag(content.ogDescription, youtubeEnabled),
   };
 }

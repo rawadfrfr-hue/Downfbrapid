@@ -15,6 +15,7 @@ import {
   YOUTUBE_DOWNLOAD_UNAVAILABLE_MESSAGE,
   isYouTubeUrl,
 } from '@/lib/feature-flags';
+import { useYoutubeEnabled } from '@/components/ActiveLanguagesProvider';
 
 interface VideoFetcherProps {
   platform?: PagePlatform;
@@ -53,7 +54,12 @@ export const VideoFetcher: React.FC<VideoFetcherProps> = ({
   onAddHistory,
 }) => {
   const isBn = locale === 'bn';
-  const baseConfig = getLocalizedPlatformConfig(platform, locale === 'bn' ? 'bn' : 'en');
+  const isYoutubeEnabled = useYoutubeEnabled();
+  const baseConfig = getLocalizedPlatformConfig(
+    platform,
+    locale === 'bn' ? 'bn' : 'en',
+    isYoutubeEnabled
+  );
   const platformConfig = cmsContent
     ? {
         ...baseConfig,
@@ -88,7 +94,6 @@ export const VideoFetcher: React.FC<VideoFetcherProps> = ({
 
   const handleFetch = async (targetUrl?: string, isDemoFlag?: boolean) => {
     const linkToFetch = (targetUrl || url).trim();
-    const isYoutubeEnabled = process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true';
 
     if (!linkToFetch) {
       setErrorMessage(

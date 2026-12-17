@@ -8,6 +8,7 @@ import { checkRateLimit } from '@/lib/rate-limit';
 import {
   YOUTUBE_DOWNLOAD_UNAVAILABLE_MESSAGE,
   isYouTubeMediaHost,
+  isYoutubeDownloaderEnabled,
 } from '@/lib/feature-flags';
 
 export const dynamic = 'force-dynamic';
@@ -115,7 +116,7 @@ async function validateDownloadParams(req: NextRequest) {
   try {
     const parsedUrl = await assertSafeRemoteMediaUrl(rawUrl, backendBaseUrl);
     if (
-      process.env.NEXT_PUBLIC_ENABLE_YOUTUBE !== 'true' &&
+      !isYoutubeDownloaderEnabled() &&
       isYouTubeMediaHost(parsedUrl.hostname)
     ) {
       return {

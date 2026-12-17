@@ -10,6 +10,7 @@ import { PlatformPageClient } from '@/components/PlatformPageClient';
 import { TranscriptPageClient } from '@/components/TranscriptPageClient';
 import type { CmsPageSlug } from '@/lib/cms-types';
 import type { PagePlatform } from '@/lib/platforms';
+import { isYoutubeDownloaderEnabled } from '@/lib/feature-flags';
 
 const VALID_SUBPAGES: ReadonlyArray<Exclude<CmsPageSlug, 'home'>> = [
   'facebook',
@@ -31,7 +32,7 @@ export async function generateMetadata({
   const slug = platform.toLowerCase();
   if (
     !VALID_SUBPAGES.includes(slug as Exclude<CmsPageSlug, 'home'>) ||
-    (slug === 'youtube' && process.env.NEXT_PUBLIC_ENABLE_YOUTUBE !== 'true')
+    (slug === 'youtube' && !isYoutubeDownloaderEnabled())
   ) {
     return {};
   }
@@ -49,7 +50,7 @@ export default async function DynamicLangPlatformPage({
 
   if (
     !VALID_SUBPAGES.includes(slug as Exclude<CmsPageSlug, 'home'>) ||
-    (slug === 'youtube' && process.env.NEXT_PUBLIC_ENABLE_YOUTUBE !== 'true')
+    (slug === 'youtube' && !isYoutubeDownloaderEnabled())
   ) {
     notFound();
   }

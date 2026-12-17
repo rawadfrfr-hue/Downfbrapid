@@ -17,6 +17,7 @@ import { Footer } from '@/components/Footer';
 import { PrivacyTermsModal, ModalType } from '@/components/PrivacyTermsModal';
 import { TRANSCRIPT_SEO, getLocalizedTranscriptSeo } from '@/lib/seo-data';
 import { Locale, getLocalizedPath } from '@/lib/i18n';
+import { useYoutubeEnabled } from '@/components/ActiveLanguagesProvider';
 
 interface TranscriptPageClientProps {
   locale?: Locale;
@@ -24,6 +25,7 @@ interface TranscriptPageClientProps {
 
 export function TranscriptPageClient({ locale = 'en' }: TranscriptPageClientProps) {
   const isBn = locale === 'bn';
+  const isYoutubeEnabled = useYoutubeEnabled();
   const seo = getLocalizedTranscriptSeo(locale);
   const bnSeo = isBn && 'troubleshooting' in seo ? seo : null;
   const [activeLegalModal, setActiveLegalModal] = useState<ModalType>(null);
@@ -156,7 +158,7 @@ export function TranscriptPageClient({ locale = 'en' }: TranscriptPageClientProp
                 </p>
               </>
             )}
-            {process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true' && (
+            {isYoutubeEnabled && (
               <div className="pt-2">
                 <Link
                   href={getLocalizedPath('/youtube', locale)}

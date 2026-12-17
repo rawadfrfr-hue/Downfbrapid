@@ -7,6 +7,9 @@ import { getActiveLanguagesCached, getGlobalSettingsCached } from '@/lib/cms-sto
 import { MaintenanceView } from '@/components/MaintenanceView';
 import { CustomScriptInjector } from '@/components/CustomScriptInjector';
 import { ActiveLanguagesProvider } from '@/components/ActiveLanguagesProvider';
+import { isYoutubeDownloaderEnabled } from '@/lib/feature-flags';
+
+export const dynamic = 'force-dynamic';
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -79,6 +82,7 @@ export default async function DynamicLangLayout({
           <ActiveLanguagesProvider
             activeLanguages={activeLanguages}
             siteName={globalSettings.siteName}
+            youtubeEnabled={isYoutubeDownloaderEnabled()}
           >
             {children}
           </ActiveLanguagesProvider>
