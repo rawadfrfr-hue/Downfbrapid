@@ -11,11 +11,6 @@ import { PagePlatform } from '@/lib/platforms';
 import { getLocalizedPlatformConfig } from '@/lib/platforms-bn';
 import { Locale, getLocalizedPath } from '@/lib/i18n';
 import type { CmsPageContentRecord } from '@/lib/cms-types';
-import {
-  YOUTUBE_DOWNLOAD_UNAVAILABLE_MESSAGE,
-  isYouTubeUrl,
-} from '@/lib/feature-flags';
-import { useYoutubeEnabled } from '@/components/ActiveLanguagesProvider';
 
 interface VideoFetcherProps {
   platform?: PagePlatform;
@@ -26,9 +21,6 @@ interface VideoFetcherProps {
 }
 
 function localizeFetchError(rawMessage: string, platformName: string, isBn: boolean): string {
-  if (rawMessage.toLowerCase().includes('youtube video download is currently unavailable')) {
-    return YOUTUBE_DOWNLOAD_UNAVAILABLE_MESSAGE;
-  }
   if (!isBn) return rawMessage;
   const lower = rawMessage.toLowerCase();
   if (lower.includes('private') || lower.includes('login') || lower.includes('friends')) {
@@ -54,12 +46,7 @@ export const VideoFetcher: React.FC<VideoFetcherProps> = ({
   onAddHistory,
 }) => {
   const isBn = locale === 'bn';
-  const isYoutubeEnabled = useYoutubeEnabled();
-  const baseConfig = getLocalizedPlatformConfig(
-    platform,
-    locale === 'bn' ? 'bn' : 'en',
-    isYoutubeEnabled
-  );
+  const baseConfig = getLocalizedPlatformConfig(platform, locale === 'bn' ? 'bn' : 'en');
   const platformConfig = cmsContent
     ? {
         ...baseConfig,
@@ -99,24 +86,13 @@ export const VideoFetcher: React.FC<VideoFetcherProps> = ({
       setErrorMessage(
         isBn
           ? platform === 'home'
-            ? isYoutubeEnabled
-              ? 'অনুগ্রহ করে একটি সঠিক ফেসবুক, ইউটিউব, ইনস্টাগ্রাম, টিকটক বা রেডিট ভিডিও লিংক পেস্ট করুন।'
-              : 'অনুগ্রহ করে একটি সঠিক ফেসবুক, ইনস্টাগ্রাম, টিকটক বা রেডিট ভিডিও লিংক পেস্ট করুন।'
+            ? 'অনুগ্রহ করে একটি সঠিক ফেসবুক, ইউটিউব, ইনস্টাগ্রাম, টিকটক বা রেডিট ভিডিও লিংক পেস্ট করুন।'
             : `অনুগ্রহ করে একটি সঠিক ${platformConfig.name} ভিডিওর লিংক দিন।`
           : platform === 'home'
-          ? isYoutubeEnabled
-            ? 'Please paste a valid Facebook, YouTube, Instagram, TikTok, or Reddit video link.'
-            : 'Please paste a valid Facebook, Instagram, TikTok, or Reddit video link.'
+          ? 'Please paste a valid Facebook, YouTube, Instagram, TikTok, or Reddit video link.'
           : `Please paste or enter a valid ${platformConfig.name} video link.`
       );
       inputRef.current?.focus();
-      return;
-    }
-
-    if (!isYoutubeEnabled && (platformConfig.id === 'youtube' || isYouTubeUrl(linkToFetch))) {
-      setErrorMessage(YOUTUBE_DOWNLOAD_UNAVAILABLE_MESSAGE);
-      setResultData(null);
-      setState('error');
       return;
     }
 
@@ -153,9 +129,7 @@ export const VideoFetcher: React.FC<VideoFetcherProps> = ({
           ? err.message
           : `Failed to process ${platformConfig.name} video link.`;
       setErrorMessage(
-        rawMsg === YOUTUBE_DOWNLOAD_UNAVAILABLE_MESSAGE
-          ? rawMsg
-          : isBn && !/[\u0980-\u09FF]/.test(rawMsg)
+        isBn && !/[\u0980-\u09FF]/.test(rawMsg)
           ? localizeFetchError(rawMsg, platformConfig.name, true)
           : rawMsg
       );

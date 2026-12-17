@@ -17,7 +17,6 @@ import { Footer } from '@/components/Footer';
 import { PrivacyTermsModal, ModalType } from '@/components/PrivacyTermsModal';
 import { TRANSCRIPT_SEO, getLocalizedTranscriptSeo } from '@/lib/seo-data';
 import { Locale, getLocalizedPath } from '@/lib/i18n';
-import { useYoutubeEnabled } from '@/components/ActiveLanguagesProvider';
 
 interface TranscriptPageClientProps {
   locale?: Locale;
@@ -25,7 +24,6 @@ interface TranscriptPageClientProps {
 
 export function TranscriptPageClient({ locale = 'en' }: TranscriptPageClientProps) {
   const isBn = locale === 'bn';
-  const isYoutubeEnabled = useYoutubeEnabled();
   const seo = getLocalizedTranscriptSeo(locale);
   const bnSeo = isBn && 'troubleshooting' in seo ? seo : null;
   const [activeLegalModal, setActiveLegalModal] = useState<ModalType>(null);
@@ -158,19 +156,17 @@ export function TranscriptPageClient({ locale = 'en' }: TranscriptPageClientProp
                 </p>
               </>
             )}
-            {isYoutubeEnabled && (
-              <div className="pt-2">
-                <Link
-                  href={getLocalizedPath('/youtube', locale)}
-                  className="inline-flex items-center gap-1.5 font-semibold text-[#FF0000] hover:underline"
-                >
-                  <Youtube className="w-4 h-4" />
-                  {isBn
-                    ? 'টেক্সটের বদলে MP4 ভিডিও বা MP3 অডিও দরকার? Save Vibe ইউটিউব ভিডিও ডাউনলোডার খুলুন'
-                    : 'Need the MP4 video or MP3 audio instead? Open Save Vibe YouTube Video Downloader'}
-                </Link>
-              </div>
-            )}
+            <div className="pt-2">
+              <Link
+                href={getLocalizedPath('/youtube', locale)}
+                className="inline-flex items-center gap-1.5 font-semibold text-[#FF0000] hover:underline"
+              >
+                <Youtube className="w-4 h-4" />
+                {isBn
+                  ? 'টেক্সটের বদলে MP4 ভিডিও বা MP3 অডিও দরকার? Save Vibe ইউটিউব ভিডিও ডাউনলোডার খুলুন'
+                  : 'Need the MP4 video or MP3 audio instead? Open Save Vibe YouTube Video Downloader'}
+              </Link>
+            </div>
           </article>
 
           {/* Troubleshooting for Bangla page */}

@@ -1,7 +1,6 @@
 import { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/seo-data';
 import { getActiveLanguagesCached } from '@/lib/cms-store';
-import { isYoutubeDownloaderEnabled } from '@/lib/feature-flags';
 
 interface RouteTemplate {
   subPath: string;
@@ -25,15 +24,11 @@ const SITEMAP_ROUTES: RouteTemplate[] = [
 export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const isYoutubeEnabled = isYoutubeDownloaderEnabled();
   const activeLanguages = await getActiveLanguagesCached();
   const entries: MetadataRoute.Sitemap = [];
   const lastModified = new Date();
-  const routes = SITEMAP_ROUTES.filter(
-    (route) => isYoutubeEnabled || route.subPath !== '/youtube'
-  );
 
-  for (const route of routes) {
+  for (const route of SITEMAP_ROUTES) {
     const languages: Record<string, string> = {};
     for (const lang of activeLanguages) {
       const prefix = lang.code === 'en' ? '' : `/${lang.code}`;

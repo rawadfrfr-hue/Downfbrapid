@@ -24,7 +24,7 @@ import {
 } from '@/lib/i18n';
 import type { CmsLanguageRecord } from '@/lib/cms-types';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
-import { useSiteLanguages, useYoutubeEnabled } from '@/components/ActiveLanguagesProvider';
+import { useSiteLanguages } from '@/components/ActiveLanguagesProvider';
 
 const TikTokIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg className={className} viewBox="0 0 24 24" fill="currentColor">
@@ -175,8 +175,6 @@ export const Header: React.FC<HeaderProps> = ({
     };
   }, [isMenuOpen]);
 
-  const isYoutubeEnabled = useYoutubeEnabled();
-
   // Desktop Menu Items
   const desktopMenuItems = [
     {
@@ -188,19 +186,15 @@ export const Header: React.FC<HeaderProps> = ({
       activeBorder: 'border-[#1877F2]',
       activeBg: 'bg-blue-50/80 text-[#1877F2]',
     },
-    ...(isYoutubeEnabled
-      ? [
-          {
-            id: 'youtube' as PlatformType,
-            label: isBn ? 'ইউটিউব' : 'YouTube',
-            path: getLocalizedPath(PLATFORMS.youtube.path, resolvedLocale),
-            icon: Youtube,
-            colorClass: 'text-red-600',
-            activeBorder: 'border-red-600',
-            activeBg: 'bg-red-50/80 text-red-600',
-          },
-        ]
-      : []),
+    {
+      id: 'youtube' as PlatformType,
+      label: isBn ? 'ইউটিউব' : 'YouTube',
+      path: getLocalizedPath(PLATFORMS.youtube.path, resolvedLocale),
+      icon: Youtube,
+      colorClass: 'text-red-600',
+      activeBorder: 'border-red-600',
+      activeBg: 'bg-red-50/80 text-red-600',
+    },
     {
       id: 'instagram' as PlatformType,
       label: isBn ? 'ইনস্টাগ্রাম' : 'Instagram',
@@ -245,18 +239,14 @@ export const Header: React.FC<HeaderProps> = ({
       id: 'downloaders',
       title: isBn ? 'ডাউনলোডার' : 'Downloaders',
       items: [
-        ...(isYoutubeEnabled
-          ? [
-              {
-                id: 'youtube' as PlatformType,
-                label: isBn ? 'ইউটিউব ডাউনলোডার' : 'YouTube Downloader',
-                path: getLocalizedPath(PLATFORMS.youtube.path, resolvedLocale),
-                dotColorClass: 'bg-red-600',
-                activeTextClass: 'text-red-600',
-                activeBgClass: 'bg-red-50/90',
-              },
-            ]
-          : []),
+        {
+          id: 'youtube' as PlatformType,
+          label: isBn ? 'ইউটিউব ডাউনলোডার' : 'YouTube Downloader',
+          path: getLocalizedPath(PLATFORMS.youtube.path, resolvedLocale),
+          dotColorClass: 'bg-red-600',
+          activeTextClass: 'text-red-600',
+          activeBgClass: 'bg-red-50/90',
+        },
         {
           id: 'facebook' as PlatformType,
           label: isBn ? 'ফেসবুক ডাউনলোডার' : 'Facebook Downloader',
