@@ -28,6 +28,9 @@ app = FastAPI(
     title="SaveVibe yt-dlp Backend",
     description="Direct media link extractor, YouTube proxy streamer & FFmpeg muxer for Facebook, YouTube, Instagram, TikTok, and Reddit.",
     version="1.4.0",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
 # Optional CORS configuration (Next.js server calls this server-to-server,
