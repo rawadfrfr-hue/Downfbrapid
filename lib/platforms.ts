@@ -1,5 +1,3 @@
-import { isYoutubeDownloaderEnabled } from './feature-flags';
-
 export type PlatformType = 'facebook' | 'youtube' | 'instagram' | 'tiktok' | 'reddit';
 export type PagePlatform = 'home' | PlatformType;
 
@@ -153,20 +151,7 @@ export const HOME_PLATFORM_CONFIG: PlatformConfig = {
   faviconPath: '/favicons/search-logo-96.png',
 };
 
-export function getPlatformConfig(
-  platform: PagePlatform,
-  youtubeEnabled: boolean = isYoutubeDownloaderEnabled()
-): PlatformConfig {
-  if (platform === 'home') {
-    if (youtubeEnabled) {
-      return HOME_PLATFORM_CONFIG;
-    }
-    return {
-      ...HOME_PLATFORM_CONFIG,
-      heroSubtitle:
-        'Save Vibe is an all-in-one online video downloader for Facebook, Instagram, TikTok, and Reddit. Paste any public video link below to save HD MP4 with audio or MP3 in seconds.',
-      placeholder: 'Paste Facebook, Instagram, TikTok, or Reddit URL here...',
-    };
-  }
+export function getPlatformConfig(platform: PagePlatform): PlatformConfig {
+  if (platform === 'home') return HOME_PLATFORM_CONFIG;
   return PLATFORMS[platform] || HOME_PLATFORM_CONFIG;
 }

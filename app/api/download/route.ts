@@ -5,11 +5,6 @@ import {
   verifyDownloadUrlSignature,
 } from '@/lib/download-token';
 import { checkRateLimit } from '@/lib/rate-limit';
-import {
-  YOUTUBE_DOWNLOAD_UNAVAILABLE_MESSAGE,
-  isYouTubeMediaHost,
-  isYoutubeDownloaderEnabled,
-} from '@/lib/feature-flags';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -115,14 +110,6 @@ async function validateDownloadParams(req: NextRequest) {
   const backendBaseUrl = getYtdlpBackendUrl();
   try {
     const parsedUrl = await assertSafeRemoteMediaUrl(rawUrl, backendBaseUrl);
-    if (
-      !isYoutubeDownloaderEnabled() &&
-      isYouTubeMediaHost(parsedUrl.hostname)
-    ) {
-      return {
-        error: makeDownloadErrorResponse(req, 403, YOUTUBE_DOWNLOAD_UNAVAILABLE_MESSAGE, dl),
-      };
-    }
     return { parsedUrl, rawFilename, dl, backendBaseUrl };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Access to media URL is blocked.';
