@@ -197,7 +197,7 @@ export async function listLanguages(): Promise<CmsLanguageRecord[]> {
       }
       return listLanguages();
     } catch (error) {
-      console.error('Prisma listLanguages fallback:', error);
+      console.warn('Prisma listLanguages fallback:', error);
     }
   }
   return ensureStoreFile().languages.sort((a, b) => a.sortOrder - b.sortOrder);
@@ -460,7 +460,7 @@ export async function getPageContent(
         }
       }
     } catch (error) {
-      console.error('Prisma getPageContent fallback:', error);
+      console.warn('Prisma getPageContent fallback:', error);
     }
   }
 
@@ -622,7 +622,7 @@ export async function listPlatformConfigs(options?: { maskSecrets?: boolean }): 
         };
       });
     } catch (error) {
-      console.error('Prisma listPlatformConfigs fallback:', error);
+      console.warn('Prisma listPlatformConfigs fallback:', error);
       records = ensureStoreFile().platformConfigs;
     }
   } else {
@@ -767,7 +767,7 @@ export async function getGlobalSettings(): Promise<CmsGlobalSettingsRecord> {
       });
       return def;
     } catch (error) {
-      console.error('Prisma getGlobalSettings fallback:', error);
+      console.warn('Prisma getGlobalSettings fallback:', error);
     }
   }
   return ensureStoreFile().globalSettings;
@@ -862,7 +862,7 @@ export async function recordDownloadEvent(input: {
       });
       return;
     } catch (error) {
-      console.error('Prisma recordDownloadEvent fallback:', error);
+      console.warn('Prisma recordDownloadEvent fallback:', error);
     }
   }
 
@@ -1018,7 +1018,7 @@ export async function getDashboardMetrics(): Promise<DashboardMetricsResponse> {
         recentLogs: recentRows.map(mapRow),
       };
     } catch (error) {
-      console.error('Prisma getDashboardMetrics fallback:', error);
+      console.warn('Prisma getDashboardMetrics fallback:', error);
     }
   }
 

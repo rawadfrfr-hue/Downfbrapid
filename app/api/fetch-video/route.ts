@@ -1291,12 +1291,29 @@ export async function POST(req: NextRequest) {
     }
 
     const detectedPlatform = detectPlatform(cleanUrl, requestedPlatform);
+    const isYoutubeEnabled = process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true';
 
-    if (!['facebook', 'youtube', 'instagram', 'tiktok', 'reddit'].includes(detectedPlatform)) {
+    if (!isYoutubeEnabled && (detectedPlatform === 'youtube' || requestedPlatform === 'youtube')) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Unsupported link. Please paste a valid Facebook, YouTube, Instagram, TikTok, or Reddit video URL.',
+          error: 'YouTube video download is currently unavailable',
+        },
+        { status: 403 }
+      );
+    }
+
+    const allowedPlatforms = isYoutubeEnabled
+      ? ['facebook', 'youtube', 'instagram', 'tiktok', 'reddit']
+      : ['facebook', 'instagram', 'tiktok', 'reddit'];
+
+    if (!allowedPlatforms.includes(detectedPlatform)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: isYoutubeEnabled
+            ? 'Unsupported link. Please paste a valid Facebook, YouTube, Instagram, TikTok, or Reddit video URL.'
+            : 'Unsupported link. Please paste a valid Facebook, Instagram, TikTok, or Reddit video URL.',
         },
         { status: 400 }
       );

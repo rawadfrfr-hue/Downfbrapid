@@ -156,17 +156,19 @@ export function TranscriptPageClient({ locale = 'en' }: TranscriptPageClientProp
                 </p>
               </>
             )}
-            <div className="pt-2">
-              <Link
-                href={getLocalizedPath('/youtube', locale)}
-                className="inline-flex items-center gap-1.5 font-semibold text-[#FF0000] hover:underline"
-              >
-                <Youtube className="w-4 h-4" />
-                {isBn
-                  ? 'টেক্সটের বদলে MP4 ভিডিও বা MP3 অডিও দরকার? Save Vibe ইউটিউব ভিডিও ডাউনলোডার খুলুন'
-                  : 'Need the MP4 video or MP3 audio instead? Open Save Vibe YouTube Video Downloader'}
-              </Link>
-            </div>
+            {process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true' && (
+              <div className="pt-2">
+                <Link
+                  href={getLocalizedPath('/youtube', locale)}
+                  className="inline-flex items-center gap-1.5 font-semibold text-[#FF0000] hover:underline"
+                >
+                  <Youtube className="w-4 h-4" />
+                  {isBn
+                    ? 'টেক্সটের বদলে MP4 ভিডিও বা MP3 অডিও দরকার? Save Vibe ইউটিউব ভিডিও ডাউনলোডার খুলুন'
+                    : 'Need the MP4 video or MP3 audio instead? Open Save Vibe YouTube Video Downloader'}
+                </Link>
+              </div>
+            )}
           </article>
 
           {/* Troubleshooting for Bangla page */}

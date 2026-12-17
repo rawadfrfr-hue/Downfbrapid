@@ -24,11 +24,15 @@ const SITEMAP_ROUTES: RouteTemplate[] = [
 export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const isYoutubeEnabled = process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true';
   const activeLanguages = await getActiveLanguagesCached();
   const entries: MetadataRoute.Sitemap = [];
   const lastModified = new Date();
+  const routes = SITEMAP_ROUTES.filter(
+    (route) => isYoutubeEnabled || route.subPath !== '/youtube'
+  );
 
-  for (const route of SITEMAP_ROUTES) {
+  for (const route of routes) {
     const languages: Record<string, string> = {};
     for (const lang of activeLanguages) {
       const prefix = lang.code === 'en' ? '' : `/${lang.code}`;

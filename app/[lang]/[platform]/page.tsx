@@ -20,6 +20,8 @@ const VALID_SUBPAGES: ReadonlyArray<Exclude<CmsPageSlug, 'home'>> = [
   'youtube-transcript',
 ];
 
+export const dynamic = 'force-dynamic';
+
 export async function generateMetadata({
   params,
 }: {
@@ -27,7 +29,10 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { lang, platform } = await params;
   const slug = platform.toLowerCase();
-  if (!VALID_SUBPAGES.includes(slug as Exclude<CmsPageSlug, 'home'>)) {
+  if (
+    !VALID_SUBPAGES.includes(slug as Exclude<CmsPageSlug, 'home'>) ||
+    (slug === 'youtube' && process.env.NEXT_PUBLIC_ENABLE_YOUTUBE !== 'true')
+  ) {
     return {};
   }
   return generateCmsPageMetadata(slug as CmsPageSlug, lang.toLowerCase());
@@ -42,7 +47,10 @@ export default async function DynamicLangPlatformPage({
   const code = lang.toLowerCase();
   const slug = platform.toLowerCase();
 
-  if (!VALID_SUBPAGES.includes(slug as Exclude<CmsPageSlug, 'home'>)) {
+  if (
+    !VALID_SUBPAGES.includes(slug as Exclude<CmsPageSlug, 'home'>) ||
+    (slug === 'youtube' && process.env.NEXT_PUBLIC_ENABLE_YOUTUBE !== 'true')
+  ) {
     notFound();
   }
 

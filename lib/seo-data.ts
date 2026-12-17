@@ -7,6 +7,10 @@ import {
   type BanglaPlatformSeoConfig,
   type TranscriptSeoBnConfig,
 } from './seo-data-bn';
+import {
+  sanitizeHomeKeywordsForYoutubeFlag,
+  sanitizeHomeTextForYoutubeFlag,
+} from './feature-flags';
 
 const DEFAULT_SITE_URL = 'https://savevibe.bond';
 
@@ -673,15 +677,63 @@ export const TRANSCRIPT_SEO: TranscriptSeoConfig = {
   ],
 };
 
+function sanitizeHomeSeoConfig<T extends PlatformSeoConfig>(config: T): T {
+  if (process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true') {
+    return config;
+  }
+
+  const sanitized: PlatformSeoConfig = {
+    ...config,
+    title: sanitizeHomeTextForYoutubeFlag(config.title),
+    description: sanitizeHomeTextForYoutubeFlag(config.description),
+    keywords: sanitizeHomeKeywordsForYoutubeFlag(config.keywords),
+    ogTitle: sanitizeHomeTextForYoutubeFlag(config.ogTitle),
+    ogDescription: sanitizeHomeTextForYoutubeFlag(config.ogDescription),
+    featuresSubtitle: sanitizeHomeTextForYoutubeFlag(config.featuresSubtitle),
+    features: config.features.map((f) => ({
+      title: sanitizeHomeTextForYoutubeFlag(f.title),
+      description: sanitizeHomeTextForYoutubeFlag(f.description),
+    })) as [FeatureItem, FeatureItem, FeatureItem],
+    guideBadge: sanitizeHomeTextForYoutubeFlag(config.guideBadge),
+    guideTitle: sanitizeHomeTextForYoutubeFlag(config.guideTitle),
+    guideParagraphs: config.guideParagraphs.map(sanitizeHomeTextForYoutubeFlag),
+    supportedFormats: config.supportedFormats.map(sanitizeHomeTextForYoutubeFlag),
+    howToSteps: config.howToSteps.map((s) => ({
+      title: sanitizeHomeTextForYoutubeFlag(s.title),
+      description: sanitizeHomeTextForYoutubeFlag(s.description),
+    })) as [HowToStepItem, HowToStepItem, HowToStepItem],
+    faqs: config.faqs.map((faq) => ({
+      question: sanitizeHomeTextForYoutubeFlag(faq.question),
+      answer: sanitizeHomeTextForYoutubeFlag(faq.answer),
+    })),
+  };
+
+  if ('troubleshooting' in config && Array.isArray((config as unknown as BanglaPlatformSeoConfig).troubleshooting)) {
+    const bnConfig = config as unknown as BanglaPlatformSeoConfig;
+    return {
+      ...sanitized,
+      troubleshootingTitle: sanitizeHomeTextForYoutubeFlag(bnConfig.troubleshootingTitle),
+      troubleshooting: bnConfig.troubleshooting.map((item) => ({
+        issue: sanitizeHomeTextForYoutubeFlag(item.issue),
+        solution: sanitizeHomeTextForYoutubeFlag(item.solution),
+      })),
+    } as unknown as T;
+  }
+
+  return sanitized as T;
+}
+
 export function getLocalizedSeoData(
   platform: PagePlatform,
   locale: Locale = 'en'
 ): PlatformSeoConfig | BanglaPlatformSeoConfig {
   if (locale === 'bn') {
     const bnMap = getBnSeoData(SITE_URL);
-    return bnMap[platform] || bnMap.home;
+    const data = bnMap[platform] || bnMap.home;
+    return platform === 'home' ? sanitizeHomeSeoConfig(data) : data;
   }
-  return SEO_DATA[platform] || SEO_DATA.home;
+  const data = SEO_DATA[platform] || SEO_DATA.home;
+  return platform === 'home' ? sanitizeHomeSeoConfig(data) : data;
 }
 
 export function getLocalizedTranscriptSeo(
@@ -702,8 +754,10 @@ function buildLanguageAlternates(enUrl: string, bnUrl: string) {
 }
 
 export function generatePageMetadata(platform: PagePlatform, locale: Locale = 'en'): Metadata {
-  const enData = SEO_DATA[platform];
-  const bnData = getBnSeoData(SITE_URL)[platform];
+  const enData =
+    platform === 'home' ? sanitizeHomeSeoConfig(SEO_DATA[platform]) : SEO_DATA[platform];
+  const bnRaw = getBnSeoData(SITE_URL)[platform];
+  const bnData = platform === 'home' ? sanitizeHomeSeoConfig(bnRaw) : bnRaw;
   const data = locale === 'bn' ? bnData : enData;
   const platformConfig = platform === 'home' ? null : PLATFORMS[platform];
 

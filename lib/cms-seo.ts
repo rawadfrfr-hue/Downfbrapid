@@ -7,6 +7,7 @@ import {
 import type { CmsLanguageRecord, CmsPageContentRecord, CmsPageSlug } from './cms-types';
 import { PLATFORMS, PagePlatform } from './platforms';
 import { SITE_URL, OG_IMAGE_URL } from './seo-data';
+import { sanitizeHomeCmsContentForYoutubeFlag } from './feature-flags';
 
 function buildSlugPath(langCode: string, slug: CmsPageSlug): string {
   const base = slug === 'home' ? '' : `/${slug}`;
@@ -20,11 +21,12 @@ export async function generateCmsPageMetadata(
   slug: CmsPageSlug,
   langCode: string
 ): Promise<Metadata> {
-  const [content, activeLanguages, globalSettings] = await Promise.all([
+  const [rawContent, activeLanguages, globalSettings] = await Promise.all([
     getPageContentCached(langCode, slug),
     getActiveLanguagesCached(),
     getGlobalSettingsCached(),
   ]);
+  const content = sanitizeHomeCmsContentForYoutubeFlag(rawContent);
 
   const currentPath = buildSlugPath(langCode, slug);
   const canonicalUrl = `${SITE_URL}${currentPath === '/' ? '/' : currentPath}`;
@@ -215,11 +217,12 @@ export async function getPublicPageBootstrap(langCode: string, slug: CmsPageSlug
   siteName: string;
   logoUrl: string;
 }> {
-  const [content, activeLanguages, globalSettings] = await Promise.all([
+  const [rawContent, activeLanguages, globalSettings] = await Promise.all([
     getPageContentCached(langCode, slug),
     getActiveLanguagesCached(),
     getGlobalSettingsCached(),
   ]);
+  const content = sanitizeHomeCmsContentForYoutubeFlag(rawContent);
   return {
     content,
     activeLanguages,

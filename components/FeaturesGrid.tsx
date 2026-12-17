@@ -141,10 +141,15 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
     : fallbackSeo;
   const bnSeo = isBn ? (fallbackSeo as BanglaPlatformSeoConfig) : null;
   const isHome = platform === 'home';
+  const isYoutubeEnabled = process.env.NEXT_PUBLIC_ENABLE_YOUTUBE === 'true';
+
+  const visibleSuggestions = ALL_TOOL_SUGGESTIONS.filter(
+    (item) => isYoutubeEnabled || item.id !== 'youtube'
+  );
 
   const relatedSuggestions = isHome
-    ? ALL_TOOL_SUGGESTIONS
-    : ALL_TOOL_SUGGESTIONS.filter((item) => item.id !== platform);
+    ? visibleSuggestions
+    : visibleSuggestions.filter((item) => item.id !== platform);
 
   const featureIcons = [Video, Zap, ShieldCheck];
   const featureStyles = [
