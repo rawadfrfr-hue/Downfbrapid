@@ -4,6 +4,10 @@ import type { CmsPlatformKey } from '@/lib/cms-types';
 import { getYtdlpBackendUrl } from '@/lib/ytdlp-backend';
 import { buildSignedDownloadProxyUrl } from '@/lib/download-token';
 import { checkRateLimit } from '@/lib/rate-limit';
+import {
+  YOUTUBE_DOWNLOAD_UNAVAILABLE_MESSAGE,
+  isYoutubeDownloaderEnabled,
+} from '@/lib/feature-flags';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -1291,12 +1295,29 @@ export async function POST(req: NextRequest) {
     }
 
     const detectedPlatform = detectPlatform(cleanUrl, requestedPlatform);
+    const isYoutubeEnabled = isYoutubeDownloaderEnabled();
 
-    if (!['facebook', 'youtube', 'instagram', 'tiktok', 'reddit'].includes(detectedPlatform)) {
+    if (!isYoutubeEnabled && (detectedPlatform === 'youtube' || requestedPlatform === 'youtube')) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Unsupported link. Please paste a valid Facebook, YouTube, Instagram, TikTok, or Reddit video URL.',
+          error: YOUTUBE_DOWNLOAD_UNAVAILABLE_MESSAGE,
+        },
+        { status: 403 }
+      );
+    }
+
+    const allowedPlatforms = isYoutubeEnabled
+      ? ['facebook', 'youtube', 'instagram', 'tiktok', 'reddit']
+      : ['facebook', 'instagram', 'tiktok', 'reddit'];
+
+    if (!allowedPlatforms.includes(detectedPlatform)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: isYoutubeEnabled
+            ? 'Unsupported link. Please paste a valid Facebook, YouTube, Instagram, TikTok, or Reddit video URL.'
+            : 'Unsupported link. Please paste a valid Facebook, Instagram, TikTok, or Reddit video URL.',
         },
         { status: 400 }
       );

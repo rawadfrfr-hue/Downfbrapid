@@ -7,6 +7,7 @@ import { getLocalizedPlatformConfig } from '@/lib/platforms-bn';
 import { getLocalizedSeoData } from '@/lib/seo-data';
 import type { Locale } from '@/lib/i18n';
 import type { CmsPageContentRecord } from '@/lib/cms-types';
+import { useYoutubeEnabled } from '@/components/ActiveLanguagesProvider';
 
 interface FaqSectionProps {
   platform: PagePlatform;
@@ -20,7 +21,8 @@ export const FaqSection: React.FC<FaqSectionProps> = ({
   cmsContent,
 }) => {
   const isBn = locale === 'bn';
-  const fallbackSeo = getLocalizedSeoData(platform, isBn ? 'bn' : 'en');
+  const isYoutubeEnabled = useYoutubeEnabled();
+  const fallbackSeo = getLocalizedSeoData(platform, isBn ? 'bn' : 'en', isYoutubeEnabled);
   const seoInfo = cmsContent
     ? {
         ...fallbackSeo,
@@ -29,7 +31,7 @@ export const FaqSection: React.FC<FaqSectionProps> = ({
         faqs: cmsContent.faqs.length > 0 ? cmsContent.faqs : fallbackSeo.faqs,
       }
     : fallbackSeo;
-  const platformConfig = getLocalizedPlatformConfig(platform, isBn ? 'bn' : 'en');
+  const platformConfig = getLocalizedPlatformConfig(platform, isBn ? 'bn' : 'en', isYoutubeEnabled);
   const isHome = platform === 'home';
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
@@ -57,10 +59,14 @@ export const FaqSection: React.FC<FaqSectionProps> = ({
         <p className="text-xs sm:text-sm text-slate-600 max-w-xl mx-auto mb-8">
           {isBn
             ? isHome
-              ? 'ফেসবুক, ইউটিউব, ইনস্টাগ্রাম, টিকটক ও রেডিটের পাবলিক ভিডিও HD কোয়ালিটিতে সেভ করতে নিচের ৩টি সহজ ধাপ অনুসরণ করুন।'
+              ? isYoutubeEnabled
+                ? 'ফেসবুক, ইউটিউব, ইনস্টাগ্রাম, টিকটক ও রেডিটের পাবলিক ভিডিও HD কোয়ালিটিতে সেভ করতে নিচের ৩টি সহজ ধাপ অনুসরণ করুন।'
+                : 'ফেসবুক, ইনস্টাগ্রাম, টিকটক ও রেডিটের পাবলিক ভিডিও HD কোয়ালিটিতে সেভ করতে নিচের ৩টি সহজ ধাপ অনুসরণ করুন।'
               : `পাবলিক ${platformConfig.name} ভিডিও ও অডিও HD কোয়ালিটিতে সেভ করতে নিচের ৩টি সহজ ধাপ অনুসরণ করুন।`
             : isHome
-            ? 'Follow these 3 simple steps to save public Facebook, YouTube, Instagram, TikTok, and Reddit videos in HD quality.'
+            ? isYoutubeEnabled
+              ? 'Follow these 3 simple steps to save public Facebook, YouTube, Instagram, TikTok, and Reddit videos in HD quality.'
+              : 'Follow these 3 simple steps to save public Facebook, Instagram, TikTok, and Reddit videos in HD quality.'
             : `Follow these 3 simple steps to save public ${platformConfig.name} videos and audio clips in HD quality.`}
         </p>
 

@@ -1,4 +1,5 @@
 import { PagePlatform, PlatformConfig, PLATFORMS, HOME_PLATFORM_CONFIG } from './platforms';
+import { isYoutubeDownloaderEnabled } from './feature-flags';
 
 export interface LocalizedPlatformCopy {
   name: string;
@@ -54,18 +55,40 @@ export const BN_PLATFORM_COPY: Record<PagePlatform, LocalizedPlatformCopy> = {
 
 export function getLocalizedPlatformConfig(
   platform: PagePlatform,
-  locale: 'en' | 'bn' = 'en'
+  locale: 'en' | 'bn' = 'en',
+  youtubeEnabled: boolean = isYoutubeDownloaderEnabled()
 ): PlatformConfig {
-  const base = platform === 'home' ? HOME_PLATFORM_CONFIG : PLATFORMS[platform] || HOME_PLATFORM_CONFIG;
+  const isYoutubeEnabled = youtubeEnabled;
+  const base =
+    platform === 'home'
+      ? isYoutubeEnabled
+        ? HOME_PLATFORM_CONFIG
+        : {
+            ...HOME_PLATFORM_CONFIG,
+            heroSubtitle:
+              'Save Vibe is an all-in-one online video downloader for Facebook, Instagram, TikTok, and Reddit. Paste any public video link below to save HD MP4 with audio or MP3 in seconds.',
+            placeholder: 'Paste Facebook, Instagram, TikTok, or Reddit URL here...',
+          }
+      : PLATFORMS[platform] || HOME_PLATFORM_CONFIG;
+
   if (locale !== 'bn') return base;
 
   const bnCopy = BN_PLATFORM_COPY[platform] || BN_PLATFORM_COPY.home;
+  const heroSubtitle =
+    platform === 'home' && !isYoutubeEnabled
+      ? 'Save Vibe হলো ফেসবুক, ইনস্টাগ্রাম, টিকটক এবং রেডিট ভিডিও ডাউনলোডের দ্রুত ও নিরাপদ অনলাইন টুল। যেকোনো পাবলিক ভিডিও লিংক নিচে পেস্ট করে মুহূর্তেই সাউন্ডসহ HD MP4 বা MP3 সেভ করুন।'
+      : bnCopy.heroSubtitle;
+  const placeholder =
+    platform === 'home' && !isYoutubeEnabled
+      ? 'এখানে ফেসবুক, ইনস্টাগ্রাম, টিকটক বা রেডিট ভিডিওর লিংক পেস্ট করুন...'
+      : bnCopy.placeholder;
+
   return {
     ...base,
     name: bnCopy.name,
     path: base.path === '/' ? '/bn' : `/bn${base.path}`,
     heroTitle: bnCopy.heroTitle,
-    heroSubtitle: bnCopy.heroSubtitle,
-    placeholder: bnCopy.placeholder,
+    heroSubtitle,
+    placeholder,
   };
 }
